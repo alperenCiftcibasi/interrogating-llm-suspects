@@ -1,1 +1,23 @@
 .env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Yerel çalışma durumu: LLM çağrı kayıtları ve günlük kota sayacı
+logs/
+
+# Eval önbellekleri (sonuçlar eval/results/ altında commit edilir, önbellek edilmez)
+eval/cache/
+*.cache.jsonl
+
+# RAG embedding önbelleği
+.cache/
+
+# Editör / işletim sistemi
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

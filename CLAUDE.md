@@ -66,9 +66,15 @@ gelir (rubrik: PLAN.md §1).
 
 ## Komutlar (Aşama 1'den sonra güncel tut)
 ```bash
+# Kurulum (Python 3.12.4 ile kuruldu): py -3.12 -m venv .venv && pip install -r requirements.txt
 # PowerShell: .venv\Scripts\Activate.ps1   ·   Git Bash: source .venv/Scripts/activate
-streamlit run app.py
-pytest -q
+pytest -q                                          # ağsız; LLM çağrısı yok
+python -m game.llm                                 # duman testi, LLM_MODE'a göre (varsayılan mock)
+python -m game.llm --mode live                     # NPC_MODEL kotasından 1 istek
+python -m game.llm --mode live --list-models       # model kimliklerini doğrula (kota yemez)
+python -m game.llm --mode live --probe MODEL       # 4 özellik testi, MODEL kotasından 4 istek
+python -m game.llm --quota                         # günlük sayaç (logs/quota.json)
+streamlit run app.py                               # Aşama 4'ten sonra
 python -m eval.run_eval --suite sizinti --variant v5 --limit 5
 python -m eval.analyze
 ```
