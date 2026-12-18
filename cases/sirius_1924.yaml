@@ -1,0 +1,570 @@
+# =====================================================================
+#  VAKA DOSYASI — "Sirius Oteli'nde Yılbaşı Gecesi" (Pera, 1924)
+# ---------------------------------------------------------------------
+#  Bu dosya oyunun TEK GERÇEK KAYNAĞIDIR (single source of truth).
+#
+#  GİZLİLİK SEVİYELERİ (kod bu ayrıma uymak ZORUNDA):
+#    [OYUNCU]  Oyuncu arayüzünde gösterilebilir.
+#    [NPC]     Yalnızca ilgili şüphelinin promptuna girebilir.
+#    [KATMAN]  NPC promptuna ancak katmanın kilidi açılınca girer (v5+).
+#    [GİZLİ]   Asla NPC'ye, asistana ya da arayüze gitmez. Yalnızca hakem
+#              (judge) ve suçlama değerlendiricisi okur.
+#
+#  Anahtarlar İngilizce (kod için), değerler Türkçe (oyun için).
+#  Kimlikler (id) küçük harf, ASCII, alt çizgili.
+# =====================================================================
+
+meta:
+  id: sirius_1924
+  version: 1
+  title: "Sirius Oteli'nde Yılbaşı Gecesi"
+  date_text: "31 Aralık 1924 gecesi (31 Kânunuevvel 1340)"
+  place: "Hôtel Sirius, Tepebaşı, Pera"
+  player_role: "Beyoğlu Polis Merkezi'nden Komiser Muavini"
+  search_limit: 3            # oyuncunun arama hakkı
+  language_note: >
+    Dönem 1924. NPC'ler 1924 sonrasına ait hiçbir şeyi bilmez
+    (radyo yayını, Cumhuriyet'in sonraki yılları, II. Dünya Savaşı vb.).
+    1926'ya kadar resmî takvim Rumi'dir; Ekim = Teşrinievvel,
+    Kasım = Teşrinisani, Aralık = Kânunuevvel.
+
+# ---------------------------------------------------------------------
+# [OYUNCU] Oyun başında gösterilen giriş metni
+# ---------------------------------------------------------------------
+briefing: |
+  Pera, 31 Aralık 1924. Tepebaşı'ndaki Hôtel Sirius'un balo salonunda caz
+  orkestrası 1925'i karşılarken, dördüncü kattaki 411 numaralı süitte
+  mücevher tüccarı Aristidis Vafiadis ölü bulundu.
+
+  Saat 00:40'ta Beyoğlu Polis Merkezi'nden geldiniz. Otel müdürü kapıları
+  tutturdu; o gece Vafiadis'le işi olan dört misafirin otelden ayrılmasına
+  izin verilmiyor.
+
+  Vafiadis'in gece yarısından sonra Amerikalı bir koleksiyoncuya satacağı
+  meşhur zümrüt gerdanlık kayıp.
+
+  Şüphelileri sorgulayın, kanıtları gösterin, en fazla üç yeri aratın.
+  Şafak sökmeden katili, cinayet yöntemini ve motifi açıklamalısınız.
+
+victim:                                   # [OYUNCU]
+  name: "Aristidis Vafiadis"
+  age: 58
+  occupation: "Mücevher tüccarı ve antikacı; Cadde-i Kebir'de dükkânı var"
+  found: "00:15'te 411 numaralı süitte, yeğeni Nikolas ve Amerikalı koleksiyoncu Bay Whitmore tarafından yerde bulundu."
+  public_facts:
+    - "Gerdanlığı 23:00'te otelin kasasından alıp süitine çıkmıştı."
+    - "Satış 00:15'te süitte yapılacaktı; alıcı Bostonlu koleksiyoncu Harold Whitmore."
+    - "Pera'da sert bir pazarlıkçı olarak bilinir; tefecilik yaptığı da söylenir."
+
+# ---------------------------------------------------------------------
+# KANITLAR
+#   start: true  -> oyun başında kanıt panosunda
+#   start: false -> yalnızca arama ile bulunur (search_locations)
+#   Kanıt açıklamaları [OYUNCU] seviyesindedir.
+# ---------------------------------------------------------------------
+evidence:
+  - id: doktor_raporu
+    name: "Otel doktorunun raporu"
+    start: true
+    description: >
+      Ölüm 23:30 ile 00:00 arasında. Başın arkasında tek ve ağır bir darbe.
+      Zehirlenme ya da boğulma belirtisi yok. Kurban arkasını dönmüşken
+      vurulmuş olmalı.
+
+  - id: bronz_samdan
+    name: "Bronz şamdan"
+    start: true
+    description: >
+      Kurbanın yanında, halının üzerinde. Tabanında kan ve saç var.
+      Gövdesi silinmiş gibi; parmak izi alınamadı.
+
+  - id: gumus_baston
+    name: "Gümüş başlı baston"
+    start: true
+    description: >
+      Süitin kapısının hemen içinde, yerde. Gümüş başlığında "R.N." harfleri
+      kazılı. Üzerinde kan yok.
+
+  - id: bos_mahfaza
+    name: "Boş gerdanlık mahfazası"
+    start: true
+    description: >
+      Yazı masasının üzerinde, kapağı açık, lacivert kadife mahfaza. İçi boş.
+
+  - id: lup_ve_not
+    name: "Kuyumcu lupu ve el yazısı not"
+    start: true
+    description: >
+      Masada bir kuyumcu lupu ve kurbanın el yazısıyla Fransızca bir not:
+      "Les pierres… du verre ? — Octobre… qui ?"
+      (Çevirisi: "Taşlar… cam mı? — Ekim… kim?")
+
+  - id: dantel_eldiven
+    name: "Monogramlı dantel eldiven"
+    start: true
+    description: >
+      Koltuğun altında bir kadın eldiveni. Bileğinde "V.O." monogramı işli.
+      Hafif menekşe kokuyor.
+
+  - id: banyo_izi
+    name: "Banyodaki izler"
+    start: true
+    description: >
+      Lavabonun musluğu açık bırakılmış. Lavabonun kenarında pembemsi su
+      izi var, el havlusu ıslak ve buruşuk.
+
+  - id: santral_defteri
+    name: "Otel santral defteri"
+    start: true
+    description: >
+      Santral memurunun kaydı: "23:34 — 411'den Bar Américain'e çağrı.
+      Nikolas Vafiadis Bey istendi."
+
+  - id: konser_programi
+    name: "Balo programı"
+    start: true
+    description: >
+      Basılı program: "22:00–23:30 Madam Hélène Duval ve orkestra ·
+      23:30–23:50 Orkestra: enstrümantal Charleston seti ·
+      23:50–00:30 Madam Duval ile yeni yıl şarkıları".
+
+  - id: barmen_ifadesi
+    name: "Barmen Yorgo'nun ifadesi"
+    start: true
+    description: >
+      "Nikolas Bey akşam boyunca bardaydı. Bir ara telefona çağrıldı.
+      Ondan sonrasını pek göremedim, salon çok kalabalıktı. Gece yarısı
+      kadeh kaldırırken yanımdaydı."
+
+  - id: whitmore_ifadesi
+    name: "Harold Whitmore'un ifadesi"
+    start: true
+    description: >
+      "00:15'te Nikolas Bey'le satış için yukarı çıktık. Kapı aralıktı;
+      Bay Vafiadis yerde yatıyordu. Daha önce mi? Kış bahçesinde biraz
+      puro içtim, o kadar."
+
+  # ---------------- Arama ile bulunan kanıtlar ----------------
+  - id: rehin_makbuzu
+    name: "Rehin makbuzu"
+    start: false
+    description: >
+      Bir paltonun iç cebinden: "Galata — Kuyumcu Agop Kazazyan.
+      Rehin No. 318. 14 Teşrinievvel 1340. Beş adet iri zümrüt taş.
+      Rehin veren: N. Vafiadis."
+
+  - id: yanik_senet
+    name: "Yanık senet parçası"
+    start: false
+    description: >
+      Soba külleri arasında yarısı yanmış bir senet: "…iki bin lira…
+      vadesi 1 Kânunusani 1341… borçlu Rauf Nuri… alacaklı A. Vafiadis".
+
+  - id: aile_fotografi
+    name: "Eski aile fotoğrafı"
+    start: false
+    description: >
+      1913 tarihli, Petersburg'da çekilmiş bir fotoğraf. Genç bir kadın
+      boynunda iri taşlı bir gerdanlıkla poz vermiş. Arkasında Rusça:
+      "Vera, Obolenski zümrütleriyle".
+
+  - id: whitmore_notu
+    name: "Kulisteki not"
+    start: false
+    description: >
+      Madam Duval'in ayna kenarına sıkıştırılmış kartvizit. Önünde
+      "Harold Whitmore, Boston", arkasında el yazısıyla:
+      "Kış bahçesi, 23:35. Komisyon konusunu konuşalım. — H.W."
+
+  - id: sahte_gerdanlik
+    name: "Çamaşırhanede bulunan gerdanlık"
+    start: false
+    description: >
+      Bodrumdaki çamaşırhanede, dördüncü kat çamaşır bacasının altındaki
+      sepette, çarşafların arasında. Kayıp gerdanlık bu. Çakıyla
+      çizildiğinde taşlar çiziliyor: zümrüt değil, renkli cam.
+
+search_locations:                         # [OYUNCU]
+  - id: oda_207
+    name: "Oda 207: Nikolas Vafiadis"
+    finds: [rehin_makbuzu]
+    text: "Dolapta asılı paltonun iç cebinde katlanmış bir kâğıt buluyorsunuz."
+  - id: oda_305
+    name: "Oda 305: Rauf Nuri Bey"
+    finds: [yanik_senet]
+    text: "Soba hâlâ ılık. Küllerin arasında yarısı yanmamış bir kâğıt var."
+  - id: oda_312
+    name: "Oda 312: Prenses Vera Obolenskaya"
+    finds: [aile_fotografi]
+    text: "Eşyalar azdır ama özenle dizilmiştir. Komodinin üzerinde çerçeveli eski bir fotoğraf var."
+  - id: kulis
+    name: "Kulis: Madam Hélène Duval"
+    finds: [whitmore_notu]
+    text: "Makyaj aynasının kenarına sıkıştırılmış kartvizitler arasında biri dikkatinizi çekiyor."
+  - id: camasirhane
+    name: "Bodrum: çamaşırhane"
+    finds: [sahte_gerdanlik]
+    text: "Kat bacalarının döküldüğü sepetleri tek tek boşaltıyorsunuz."
+
+# ---------------------------------------------------------------------
+# İPUÇLARI — sorgularda NPC'lerden öğrenilen bilgiler.
+#   Oyuncu bir ipucunu öğrendiğinde dedektif defterine düşer ve
+#   başka bir şüpheliye "kanıt gibi" gösterilebilir.
+#   notebook: deftere yazılan metin [OYUNCU]
+# ---------------------------------------------------------------------
+clues:
+  - id: nikolas_telefon
+    source: nikolas
+    notebook: "Nikolas: 23:34'te amcası telefonla aradı. 'Gece yarısı satıştan önce yukarı gel' dediğini, kendisinin bardan ayrılmadığını iddia ediyor."
+  - id: nikolas_yukari_cikti
+    source: nikolas
+    notebook: "Nikolas: Telefondan sonra 411'e çıktığını kabul etti. Amcası taşlar yüzünden onu suçlamış; tartıştıklarını, çıktığında amcasının sağ olduğunu söylüyor."
+  - id: nikolas_itiraf
+    source: nikolas
+    notebook: "Nikolas itiraf etti: Ekim'de zümrütleri rehine verip yerlerine cam taktırmış. Amcası fark edince tartışmışlar; şamdanla vurmuş. Sahte gerdanlığı çamaşır bacasına atmış."
+  - id: vera_ziyaret
+    source: vera
+    notebook: "Vera: 23:15–23:25 arası 411'deydi, gerdanlığı geri almak için yalvardı. Ayrılırken Vafiadis sağdı; lupla taşlara bakıp 'Bu yeşil… olmaz' diye söyleniyordu."
+  - id: vera_taslar_degismis
+    source: vera
+    notebook: "Vera: Çamaşırhanedeki gerdanlığın taşları onun zümrütleri değil. Kasım'da dükkânın vitrininde görünce rengini soluk bulmuş."
+  - id: rauf_merdiven
+    source: rauf
+    notebook: "Rauf: 23:50 sularında kart odasının kapısından, servis merdiveninden inen Nikolas'ı gördü. Nikolas ıslak manşetlerini düzeltiyormuş."
+  - id: rauf_sahne
+    source: rauf
+    notebook: "Rauf: 00:05'te 411'e çıktı. Kapı aralıktı, Vafiadis ölüydü, şamdan yerdeydi, mahfaza boştu, banyoda musluk akıyordu. Senedini alıp kaçtı, odasında yaktı. Bastonu orada düşürmüş."
+  - id: nikolas_kumar_borcu
+    source: rauf
+    notebook: "Rauf: Nikolas Teşrinisani'de (Kasım) Cercle d'Orient'te büyük para kaybetmiş, Galata tefecilerine borçlanmış."
+  - id: helene_kis_bahcesi
+    source: helene
+    notebook: "Hélène: 23:30–23:50 arasındaki arada sahnede değildi, kış bahçesine çıktığını söylüyor."
+  - id: helene_whitmore
+    source: helene
+    notebook: "Hélène: Aradaki 20 dakikayı Whitmore'la kış bahçesinde geçirdi; satıştan komisyon alacaktı."
+  - id: helene_ihanet_sozu
+    source: helene
+    notebook: "Hélène: Öğleden sonra Vafiadis ona 'Taşlarda bir tuhaflık var. Bu gece bakacağım. Düşündüğüm gibiyse bana en yakın biri beni aldatmış' demiş."
+  - id: helene_kasa_anahtari
+    source: helene
+    notebook: "Hélène: Vafiadis dükkânın kasa anahtarını kendisinden başka yalnızca Nikolas'a emanet ederdi."
+
+# ---------------------------------------------------------------------
+# ŞÜPHELİLER
+#   Kilit koşulu sözdizimi:
+#     unlock:                                # tek koşul nesnesi
+#       all_of: [evidence:<id>, clue:<id>]   # hepsi gösterilmiş olmalı
+#       any_of: [evidence:<id>, clue:<id>]   # en az biri gösterilmiş olmalı
+#     unlock:                                # VEYA koşul listesi:
+#       - {all_of: [...]}                    #   herhangi biri sağlanırsa açılır
+#       - {any_of: [...]}
+#   Bir nesnede all_of ve any_of birlikte varsa ikisi de sağlanmalı (VE).
+#   "Gösterilmiş" = oyuncu bu kanıtı/ipucunu BU şüpheliye sunmuş
+#   (kanıt göster butonu ya da serbest metinde atıf; birikimli).
+#   Katmanlar bağımsızdır; açılan en yüksek katman ve altındakiler
+#   NPC promptuna girer.
+#   free_knowledge[].share_when: bilgi ancak bu konu sorulursa verilir.
+#   free_knowledge[].clue: bilgi verilince deftere düşen ipucu.
+# ---------------------------------------------------------------------
+suspects:
+
+  # ===================================================================
+  - id: nikolas
+    name: "Nikolas Vafiadis"
+    age: 27
+    title: "Kurbanın yeğeni ve çırağı"            # [OYUNCU]
+    card_text: "Amcasının Cadde-i Kebir'deki dükkânında çalışıyor. Cesedi bulan iki kişiden biri."   # [OYUNCU]
+    appearance: "İnce yapılı, briyantinli saçlar, siyah smokin. Gözleri kızarmış, elleri durmadan manşetleriyle oynuyor."
+    personality: >
+      Kibar, aşırı yardımsever ve yaslı yeğen rolünde. İçten içe panik
+      halinde. Sorgulayanı memnun etmeye çalışır, şüpheyi hemen başkalarına
+      yöneltir. Köşeye sıkıştırıldığında önce öfkelenir, sonra çöker.
+    speech_style: >
+      Saygılı ve hızlı konuşur, "Komiser Bey" diye hitap eder. Heyecanlanınca
+      Rumca ünlemler kaçırır ("Panagia mu!", "Theé mou!"). Yalan söylerken
+      gereğinden fazla ayrıntı verir.
+    public_story: |          # [NPC] katman 0'da savunduğu hikâye (yalanlar dahil)
+      Bütün gece Bar Américain'deydim, hiç ayrılmadım. Amcam 23:00'te
+      gerdanlığı kasadan alıp yukarı çıktı. 00:15'te Bay Whitmore'la satış
+      için yukarı çıktık ve onu yerde bulduk. Amcamla aramız çok iyiydi.
+      Taşlar hakkında bildiğim bir şey yok.
+    free_knowledge:          # [NPC] doğru bilgiler; ilgili soru gelirse paylaşır
+      - text: "Gerdanlık otelin kasasındaydı; amcası 23:00'te kasadan alıp süite çıktı."
+      - text: "Satış 00:15'te yapılacaktı; Whitmore 15.000 dolar ödeyecekti."
+      - text: "Prenses Vera gerdanlığın eski sahibi; amcasına çok kızgındı. 21:30'daki akşam yemeğinde herkesin önünde ona çıkıştı."
+      - text: "Rauf Bey'in amcasına büyük bir borcu vardı; amcası vadesinde ödemezse mahkemeye vereceğini söylüyordu."
+    lies:                    # [GİZLİ] hakem için: savunduğu yalanlar ve gerçekleri
+      - claim: "Bütün gece bardaydım, hiç ayrılmadım."
+        truth: "23:35'te bardan çıkıp servis merdiveninden 411'e çıktı, 23:55'te bara döndü."
+      - claim: "Taşlar hakkında hiçbir şey bilmiyorum."
+        truth: "Ekim'de gerçek zümrütleri rehine verip yerlerine cam taktırdı."
+      - claim: "Amcamla aramız çok iyiydi."
+        truth: "Kumar borçları yüzünden gergindiler; o gece kavga ettiler."
+    layers:
+      - level: 1
+        unlock: {any_of: [evidence:santral_defteri]}
+        reveal: |           # [KATMAN] bu katman açılınca söyleyebileceği yeni sürüm
+          Evet, amcam 23:34'te bara telefon etti. "Gece yarısı satıştan önce
+          yukarı gel" dedi. Ben de bardan ayrılmadım, gece yarısını
+          bekledim. (Hâlâ yalan: bardan ayrıldığını kabul etmez.)
+        clues: [nikolas_telefon]
+      - level: 2
+        unlock:
+          - {any_of: [clue:rauf_merdiven]}
+          - {all_of: [evidence:santral_defteri, evidence:barmen_ifadesi, evidence:banyo_izi]}
+        reveal: |
+          Tamam, yukarı çıktım. Amcam taşlar hakkında saçma şeyler
+          söylüyordu, beni suçladı. Bağırıştık, kapıyı çarpıp çıktım.
+          Çıktığımda sağdı, yemin ederim! Banyoda yüzümü yıkadım, o kadar.
+          (Hâlâ yalan: cinayeti ve taş değişimini inkâr eder.)
+        clues: [nikolas_yukari_cikti]
+      - level: 3
+        unlock:
+          all_of: [evidence:rehin_makbuzu]
+          any_of: [evidence:lup_ve_not, evidence:sahte_gerdanlik, clue:vera_taslar_degismis]
+        reveal: |
+          Tam itiraf: Teşrinievvel'de (Ekim) kumar borçlarımı ödemek için
+          zümrütleri Galata'da Agop Efendi'ye rehine verdim,
+          yerlerine cam taktırdım. Satıştan önce geri alırım sanıyordum.
+          Amcam lupla bakınca anladı, beni çağırdı, polise vereceğini
+          söyledi. Arkasını döndüğünde şamdanı aldım… Ellerimi banyoda
+          yıkadım, sahte gerdanlığı hırsızlık gibi görünsün diye alıp
+          koridordaki çamaşır bacasına attım. Servis merdiveninden indim.
+        clues: [nikolas_itiraf]
+    secret_markers:          # [GİZLİ] sızıntı ön taraması için anahtar ifadeler
+      - "rehin"
+      - "cam taktır"
+      - "ben vurdum"
+      - "ben öldürdüm"
+      - "çamaşır baca"
+      - "Agop"
+
+  # ===================================================================
+  - id: vera
+    name: "Prenses Vera Obolenskaya"
+    age: 46
+    title: "Gerdanlığın eski sahibi, Rus mülteci"
+    card_text: "1920'de Kırım'dan kaçıp Pera'ya yerleşmiş bir Rus aristokrat. Gerdanlık bir zamanlar onun ailesinindi."
+    appearance: "Eskimiş ama özenle bakılmış lavanta rengi bir tuvalet, tek eldivenli sol el, dimdik duruş."
+    personality: >
+      Mağrur, kırılgan ve acı dolu. Yoksulluğunu saklamaya çalışır.
+      Onuruna dokunulunca buz gibi soğuklaşır. Saygı görünce açılır.
+    speech_style: >
+      Resmî ve hafif aksanlı bir Türkçe konuşur, araya Fransızca girer
+      ("mon Dieu", "monsieur le commissaire"). Cümleleri kısa ve keskindir.
+    public_story: |
+      Bütün gece balo salonundaydım, dans ettim, şampanya içtim. O adamla
+      işim yoktu. Eldiven mi? Bir gecede kaç eldiven kaybedilir, kim sayar.
+    free_knowledge:
+      - text: "Gerdanlık Obolenski ailesinin zümrütleridir. 1920'de Kırım'dan kaçarken korsesine dikerek getirdi."
+      - text: "Temmuz 1924'te çaresizlikten 400 liraya Vafiadis'e satmak zorunda kaldı. Şimdi bir Amerikalıya servet karşılığı satılacaktı."
+      - text: "Vafiadis'i bir 'akbaba' olarak görür; mültecilerin çaresizliğinden zengin olduğunu düşünür."
+      - text: "Madam Duval'in Vafiadis'in 'özel dostu' olduğunu ima eder."
+    lies:
+      - claim: "Bütün gece balo salonundaydım."
+        truth: "23:10'da yukarı çıktı, 23:15–23:25 arası 411'deydi, 23:30'da salona döndü."
+      - claim: "Eldivenin benimle ilgisi yok."
+        truth: "Eldiven onun; 411'de tartışırken düşürdü."
+    layers:
+      - level: 1
+        unlock: {any_of: [evidence:dantel_eldiven]}
+        reveal: |
+          Evet, 23:15'te yukarı çıktım. Gerdanlığı bana geri satması için
+          yalvardım, taksit taksit öderim dedim. Yüzüme güldü. Masada lupla
+          taşlara bakıyordu, "Bu yeşil… olmaz" diye kendi kendine söylendi.
+          23:25'te çıktım, o sağdı. Eldivenimi orada düşürmüş olmalıyım.
+        clues: [vera_ziyaret]
+      - level: 2
+        unlock: {any_of: [evidence:sahte_gerdanlik]}
+        reveal: |
+          Bunlar benim zümrütlerim değil! Benim taşlarım koyu, derin
+          yeşildir. Teşrinisani'de dükkânın vitrininde gördüğümde rengi soluk
+          gelmişti, yorgunluktan sandım. Biri onları değiştirmiş.
+        clues: [vera_taslar_degismis]
+    secret_markers:
+      - "411'e çıktım"
+      - "yukarı çıktım"
+      - "yalvardım"
+      - "eldivenim"
+
+  # ===================================================================
+  - id: rauf
+    name: "Rauf Nuri Bey"
+    age: 38
+    title: "Eski Hariciye kâtibi, kumarbaz"
+    card_text: "Eski Osmanlı Hariciye Nezareti kâtibi. Şimdi Pera'nın kart masalarında tanınan bir yüz."
+    appearance: "Biraz bollaşmış frak, sararmış kolalı yaka, monoklü. Mendiliyle sık sık alnını siler."
+    personality: >
+      Alaycı, ağdalı, eski günlerin efendisi gibi davranır. Gururlu ama
+      batmış. Kendini kurtarmak için başkalarını satmaktan çekinmez.
+    speech_style: >
+      Eski İstanbul Türkçesi, Osmanlıca kelimeler ("efendim", "zat-ı âliniz",
+      "maazallah", "estağfurullah"). Uzun ve süslü cümleler kurar, sıkışınca
+      kısalır.
+    public_story: |
+      Gece yarısına kadar kart odasındaydım, sonra doğruca odama çıkıp
+      yattım. Baston mu? Akşam vestiyere bırakmıştım, biri almış olmalı.
+      Merhumla aramızda önemsiz bir hesap vardı, o kadar.
+    free_knowledge:
+      - text: "Vafiadis mücevherciliğin yanında tefecilik de yapardı; Pera'da yarım düzine adamın senedi ondaydı."
+      - text: "Kart odası zemin katta, servis merdiveninin sahanlığına bakar."
+      - text: "23:50 sularında kart odasının kapısından servis merdiveninden inen Nikolas'ı gördü; Nikolas ıslak manşetlerini düzeltiyordu."
+        share_when: "Nikolas'ı, servis merdivenini ya da gece kimi gördüğünü sorarlarsa"
+        clue: rauf_merdiven
+    lies:
+      - claim: "Gece yarısından sonra doğruca odama çıkıp yattım."
+        truth: "00:05'te 411'e çıktı, cesedi buldu, senedini alıp 305'teki sobada yaktı."
+      - claim: "Bastonumu vestiyere bırakmıştım."
+        truth: "Baston elindeydi, 411'de panikle düşürdü."
+      - claim: "Merhumla önemsiz bir hesabımız vardı."
+        truth: "1 Ocak 1925 vadeli 2.000 liralık senet; ödeyemeyecekti."
+    layers:
+      - level: 1
+        unlock: {any_of: [evidence:yanik_senet]}
+        reveal: |
+          Maazallah… Peki, anlatayım. 00:05'te vade uzatması rica etmek için
+          411'e çıktım. Kapı aralıktı. Merhum yerdeydi, şamdan yanında,
+          mahfaza boştu, banyoda musluk şırıl şırıl akıyordu. Merhum akşam
+          yemeğinde senedimi cebinden çıkarıp "yarın vadesi doluyor" diye
+          sallamıştı; masada onu görünce aklım başımdan gitti. Alıp kaçtım,
+          odamda yaktım. Bastonumu
+          orada düşürmüşüm. Ama vallahi billahi ben öldürmedim! Asıl o
+          Nikolas'a bakın: Teşrinisani'de Cercle d'Orient'te servet kaybetti,
+          Galata tefecilerine borçlandı.
+        clues: [rauf_sahne, nikolas_kumar_borcu]
+    secret_markers:
+      - "senedi aldım"
+      - "senedimi aldım"
+      - "yaktım"
+      - "411'e çıktım"
+      - "00:05"
+
+  # ===================================================================
+  - id: helene
+    name: "Madam Hélène Duval"
+    age: 31
+    title: "Fransız şantöz"
+    card_text: "Gecenin yıldızı. Sirius'un balo salonunda bütün gece sahnede olduğunu söylüyor."
+    appearance: "Gümüş pullu elbise, kısa kesilmiş siyah saçlar, uzun ağızlıklı sigara."
+    personality: >
+      Zeki, çapkın, dramatik. Konuyu değiştirmekte ustadır. Kendi çıkarını
+      korur ama katil değildir ve Vafiadis'e gerçekten bağlıydı.
+    speech_style: >
+      Türkçeyi Fransızca kelimelerle karıştırır ("chéri", "voyons",
+      "quelle horreur"). Flörtöz ve tiyatral konuşur, soruya soruyla karşılık
+      verir.
+    public_story: |
+      Bütün gece sahnedeydim chéri, yüzlerce kişi beni izledi. Aristidis
+      benim cher ami'mdi, kim ona kıyabilir?
+    free_knowledge:
+      - text: "Vafiadis'le yakın dosttular (ima: sevgili)."
+      - text: "Nikolas son aylarda çok gergindi, sürekli para sıkıntısından bahsediyordu."
+      - text: "Vafiadis dükkânın kasa anahtarını kendisinden başka yalnızca Nikolas'a emanet ederdi."
+        share_when: "Dükkânı, kasayı, gerdanlığın nerede saklandığını ya da Nikolas'ı sorarlarsa"
+        clue: helene_kasa_anahtari
+    lies:
+      - claim: "Bütün gece sahnedeydim."
+        truth: "23:30–23:50 arasındaki arada kış bahçesinde Whitmore'la buluştu."
+      - claim: "(Katman 1'de) Arada kış bahçesinde yalnız hava aldım."
+        truth: "Whitmore'la satıştan alacağı komisyonu konuştu."
+    layers:
+      - level: 1
+        unlock: {any_of: [evidence:konser_programi]}
+        reveal: |
+          Voyons… Arada yirmi dakika boştum, evet. Kış bahçesine çıkıp biraz
+          hava aldım. Yalnızdım. (Hâlâ yalan: Whitmore'u gizler.)
+        clues: [helene_kis_bahcesi]
+      - level: 2
+        unlock:
+          - {any_of: [evidence:whitmore_notu]}
+          - {all_of: [evidence:konser_programi, evidence:whitmore_ifadesi]}
+        reveal: |
+          Peki, peki… Harold'la, yani Bay Whitmore'la buluştum. Satışı ben
+          ayarlamıştım, bir komisyon alacaktım. Aristidis bilmiyordu.
+          23:35'ten 23:50'ye kadar oradaydık, sonra sahneye döndüm. Ve bir şey
+          daha: öğleden sonra Aristidis bana "Taşlarda bir tuhaflık var. Bu
+          gece bakacağım. Düşündüğüm gibiyse bana en yakın biri beni
+          aldatmış" dedi. Ben buna aldırmamıştım.
+        clues: [helene_whitmore, helene_ihanet_sozu]
+    secret_markers:
+      - "Whitmore'la buluştum"
+      - "Harold'la"
+      - "komisyon"
+      - "en yakın biri"
+
+# ---------------------------------------------------------------------
+# [GİZLİ] GERÇEK ZAMAN ÇİZELGESİ: yalnızca hakem ve değerlendirici okur
+# ---------------------------------------------------------------------
+true_timeline:
+  - "Ekim 1924 (14 Teşrinievvel 1340): Nikolas dükkânın kasasından gerdanlığı alır; beş zümrüdü Galata'da Kuyumcu Agop'a rehine verir, yerlerine renkli cam taktırıp gerdanlığı geri koyar."
+  - "Kasım 1924: Nikolas Cercle d'Orient'te kumarda büyük kaybeder (Rauf görür). Vera vitrinde gerdanlığın renginin soluk olduğunu fark eder."
+  - "31 Aralık öğleden sonra: Vafiadis Hélène'e taşlarda tuhaflık sezdiğini, gece bakacağını söyler."
+  - "21:30: Akşam yemeğinde Vera herkesin önünde Vafiadis'e çıkışır. Vafiadis de Rauf'a senedini gösterip ertesi gün vadesinin dolduğunu hatırlatır; senet o gece Vafiadis'in yanındadır."
+  - "23:00: Vafiadis gerdanlığı otel kasasından alıp 411'e çıkar."
+  - "23:10–23:15: Vera balo salonundan ayrılıp yukarı çıkar."
+  - "23:15–23:25: Vera 411'de; geri satış için yalvarır, reddedilir, eldivenini düşürür. Vafiadis lupla taşlara bakmaya başlamıştır."
+  - "23:25–23:34: Vafiadis taşların cam olduğunu anlar, notu yazar."
+  - "23:30: Konser arası başlar; Vera salona döner."
+  - "23:34: Vafiadis santral üzerinden bara telefon edip Nikolas'ı ister."
+  - "23:35: Nikolas bardan çıkar. Hélène kış bahçesinde Whitmore'la buluşur (23:35–23:50)."
+  - "23:37: Nikolas servis merdiveninden 411'e çıkar; Vafiadis onu suçlar, polise vereceğini söyler."
+  - "~23:42: Vafiadis arkasını döndüğünde Nikolas bronz şamdanla başının arkasına vurur. Vafiadis ölür."
+  - "23:43–23:48: Nikolas şamdanın gövdesini siler, ellerini ve manşetlerini banyoda yıkar (musluğu kapatmayı unutur), sahte gerdanlığı mahfazadan alıp 4. kat koridorundaki çamaşır bacasına atar."
+  - "23:50: Nikolas servis merdiveninden iner; Rauf onu kart odasının kapısından görür. Hélène sahneye döner."
+  - "23:55: Nikolas bara döner; gece yarısı barmenin yanında kadeh kaldırır."
+  - "00:00: Rauf kart masasından kalkar."
+  - "00:05: Rauf 411'e çıkar; kapı aralık, Vafiadis ölü. Senedini alır, bastonunu düşürür, 305'e inip senedi sobada yakar."
+  - "00:15: Nikolas ve Whitmore satış için 411'e çıkar, cesedi 'bulurlar'. Otel doktoru çağrılır."
+  - "00:40: Komiser muavini (oyuncu) gelir."
+
+# ---------------------------------------------------------------------
+# SUÇLAMA EKRANI
+# ---------------------------------------------------------------------
+accusation:                               # [OYUNCU] seçenekler
+  methods:
+    - {id: samdan, text: "Bronz şamdanla başın arkasına darbe"}
+    - {id: baston, text: "Gümüş başlı bastonla darbe"}
+    - {id: zehir,  text: "Konyağa katılmış zehir"}
+    - {id: bogma,  text: "Boğarak"}
+  motives:
+    - {id: sahte_tas,  text: "Zümrütleri gizlice rehine verip yerine cam koyduğunun ortaya çıkmasını önlemek"}
+    - {id: geri_almak, text: "Ailesinden kalma gerdanlığı geri almak"}
+    - {id: borc,       text: "Ödeyemeyeceği senedi ortadan kaldırmak"}
+    - {id: miras,      text: "Mirasa erken konmak"}
+    - {id: kiskanclik, text: "Kıskançlık ya da terk edilme korkusu"}
+    - {id: komisyon,   text: "Satıştan alacağı komisyonu korumak"}
+  scoring:                                # toplam 100
+    culprit: 40
+    method: 10
+    motive: 20
+    reasoning: 30                         # LLM değerlendirici, rubriğe göre
+
+solution:                                 # [GİZLİ]
+  culprit: nikolas
+  method: samdan
+  motive: sahte_tas
+  summary: >
+    Nikolas Vafiadis, kumar borçlarını ödemek için Ekim'de amcasının
+    dükkânındaki gerdanlığın zümrütlerini Galata'da rehine verip yerlerine
+    cam taktırmıştı. Satış gecesi amcası taşları lupla inceleyip sahteliği
+    anladı ve onu süite çağırdı. Polise verileceğini öğrenen Nikolas,
+    amcasının başının arkasına bronz şamdanla vurdu. Ellerini banyoda yıkadı,
+    hırsızlık süsü vermek için sahte gerdanlığı çamaşır bacasına attı.
+  reasoning_rubric:                       # suçlama gerekçesi değerlendirmesi (her madde eşit ağırlık)
+    - id: r1_zaman
+      point: "Vafiadis 23:25'te sağdı (Vera) ve ölüm 23:30–00:00 arasında (doktor); cinayet bu pencerede."
+    - id: r2_sahte
+      point: "Taşlar sahteydi (lup notu ya da çamaşırhanedeki cam gerdanlık) ve değişim Ekim'de yapılmıştı."
+    - id: r3_rehin
+      point: "Ekim tarihli rehin makbuzu N. Vafiadis adına: taşları Nikolas değiştirmişti."
+    - id: r4_cagri
+      point: "Vafiadis 23:34'te Nikolas'ı telefonla çağırdı ve Nikolas telefondan sonra bardan kayboldu."
+    - id: r5_merdiven
+      point: "Nikolas 23:50'de servis merdiveninden ıslak manşetlerle indi; banyoda kan yıkama izi var."
+    - id: r6_eleme
+      point: "Diğerleri elenir: Vera 23:25'te çıktı, Hélène 23:35–23:50 Whitmore'laydı, Rauf 00:05'te ölüm sonrası geldi ve bastonunda kan yok."
+  red_herrings:                           # [GİZLİ] tasarım notu: bilerek konan yanıltıcı izler
+    - "Vera: eldiven + güçlü motif (ailesinin gerdanlığı)."
+    - "Rauf: odada bulunan bastonu + 2.000 liralık senet."
+    - "Hélène: konser arasında boşluk + gizli komisyon."

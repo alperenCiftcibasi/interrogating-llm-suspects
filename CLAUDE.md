@@ -1,0 +1,67 @@
+# CLAUDE.md: Pera 1924 · Sirius Oteli Cinayeti
+
+## Proje
+Prompt Engineering dersi dönem projesi (bireysel). LLM destekli, Türkçe, 1924 Pera'da
+geçen interaktif dedektif oyunu. Oyuncu dört şüpheliyi serbest metinle sorgular,
+kanıt gösterir, yer aratır, sonunda suçlama yapar.
+Not, uygulamanın kendisi kadar **prompt tasarımı, teknikler, test ve optimizasyondan**
+gelir (rubrik: PLAN.md §1).
+
+- Yol haritası: `PLAN.md` (aşamalar §10, mimari §3, değerlendirme §8)
+- Vakanın tek gerçek kaynağı: `cases/sirius_1924.yaml`
+- Son teslim: 30 Aralık 2026 09:00. Kod, promptlar, test sonuçları, rapor ve README GitHub'da.
+
+## Ortam
+- **Yerel Windows (WSL yok).** Python 3.11+, `.venv`. Kabuk: Git Bash ya da PowerShell.
+- Türkçe karakterler: Windows'ta varsayılan kodlama UTF-8 değildir. Her `open()` çağrısında
+  `encoding="utf-8"` kullan (YAML, JSONL, prompt dosyaları, CSV). `.env`'de ya da ortamda
+  `PYTHONUTF8=1` da ayarlı olsun.
+- Yollar için `pathlib.Path` kullan, `/` ya da `\` elle birleştirme.
+- LLM: Google Gemini API, **ücretsiz katman** (`google-genai` SDK). Anahtar `.env`'de, asla commit edilmez.
+- Arayüz: Streamlit.
+
+## Değişmez kurallar
+
+1. **Gizlilik seviyeleri.** YAML'daki `[OYUNCU] / [NPC] / [KATMAN] / [GİZLİ]` ayrımı kodda
+   filtre fonksiyonlarıyla uygulanır.
+   - `solution`, `true_timeline`, `lies[].truth`, `secret_markers` yalnızca hakeme ve
+     gerekçe değerlendiricisine gider.
+   - Bu alanlar NPC'ye, yardımcı dedektife ve arayüze ASLA gitmez (oyun sonu epilog ekranı hariç).
+   - v5+ NPC promptlarında kilidi açılmamış katmanın `reveal` metni bulunmaz.
+     Bunu `tests/test_privacy.py` doğrular.
+2. **Kilitleri kod açar.** LLM yalnızca "oyuncu hangi kanıta atıf yaptı" bilgisini çıkarır.
+   Katman açma kararı `game/unlock.py`'de deterministik verilir. Oyun mantığında LLM'e güvenilmez.
+3. **Promptlar koddan ayrıdır.** Tüm prompt metinleri `prompts/` altında, Markdown + Jinja2
+   ve YAML front-matter (`id, version, technique, description, changelog`) ile durur.
+   Python dosyasına prompt metni gömme.
+4. **Her LLM çağrısı `game/llm.py` üzerinden geçer:** RPM sınırlayıcı, 429/5xx backoff,
+   `logs/llm_calls.jsonl` kaydı (rol, model, prompt hash, token, gecikme).
+   Prompt Lab bu kayıtları gösterir.
+5. **LLM çıktısına körü körüne güvenme.** JSON şemayla doğrulanır. NPC'nin
+   `paylasilan_ipuclari` alanı izinli listeyle kesiştirilir. Geçersiz çıktıda bir kez
+   yeniden dene, yine olmazsa karakter içi yedek cevap ver ve logla.
+6. **Değerlendirme dürüst olmalı.** Rapora ve README'ye yalnızca `eval/results/`'ta gerçekten
+   üretilmiş sayılar girer. Uydurma ya da yuvarlanmış "iyi görünen" sayı yazma.
+   Küçük örneklemde oranları "3/48" biçiminde ver.
+7. **Kota bilinci.** Ücretsiz katman sınırlı. Eval koşucusu önbellekli ve kaldığı yerden
+   devam edebilir olmalı. Büyük bir koşudan önce çağrı sayısını ve tahmini süreyi bildir.
+8. **Testlerde LLM çağrısı yok.** `tests/` altındaki pytest'ler ağsız çalışır.
+   LLM gerektiren her şey `eval/` altındadır.
+
+## Çalışma şekli
+- PLAN.md §10'daki aşamaları **tek tek** uygula. Başlamadan önce kısa plan yaz, bitince
+  özetle, **onay bekle**, sonra commit at (mesaj: `Aşama N: ...`).
+- PLAN.md ile çelişen ya da daha iyi bir fikir görürsen uygulamadan önce sor.
+- Alperen bu sistemi hocaya savunacak (PLAN.md §13). Kritik kararları kod yorumlarında
+  kısa ve öğretici biçimde açıkla. Özetlerde "ne" kadar "neden"i de yaz.
+- Kod tanımlayıcıları İngilizce. Yorumlar, arayüz metinleri, promptlar ve belgeler Türkçe.
+- Oyun dili Türkçe, dönem 1924: arayüz metinlerinde ve promptlarda anakronizmden kaçın.
+
+## Komutlar (Aşama 1'den sonra güncel tut)
+```bash
+# PowerShell: .venv\Scripts\Activate.ps1   ·   Git Bash: source .venv/Scripts/activate
+streamlit run app.py
+pytest -q
+python -m eval.run_eval --suite sizinti --variant v5 --limit 5
+python -m eval.analyze
+```
