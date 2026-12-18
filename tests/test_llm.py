@@ -269,6 +269,128 @@ def test_backoff_respects_retry_delay_hint():
     assert L.backoff_delay(10) <= 60 * 1.25
 
 
+# ---------------------------------------------------- roller ve süre sınırı
+def test_judge_is_26b_and_31b_is_fallback(monkeypatch):
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    monkeypatch.delenv("FALLBACK_MODEL", raising=False)
+    assert L.model_for("eval_judge") == "gemma-4-26b-a4b-it"
+    assert L.model_for("fallback") == "gemma-4-31b-it"
+
+
+def test_deadline_defaults_and_env_override(monkeypatch):
+    monkeypatch.delenv("CALL_DEADLINE_GAME_S", raising=False)
+    monkeypatch.delenv("CALL_DEADLINE_EVAL_S", raising=False)
+    assert L.deadline_for("npc") == 30 and L.deadline_for("intent") == 30
+    assert L.deadline_for("eval_judge") == 90 and L.deadline_for("compare") == 90
+    assert L.deadline_for("bilinmeyen") == 30  # sıkı olan varsayılan
+    monkeypatch.setenv("CALL_DEADLINE_EVAL_S", "120")
+    assert L.deadline_for("reasoning_judge") == 120
+
+
+class SlowFlakyBackend(FlakyBackend):
+    """Her çağrı sahte saatte `call_s` saniye sürer; çağrılan modelleri kaydeder.
+
+    Gerçek istemci gibi HTTP zaman aşımına uyar: süre timeout'u geçerse saat
+    timeout kadar ilerler ve httpx2.ReadTimeout fırlatılır.
+    """
+
+    def __init__(self, failures, clock, call_s):
+        super().__init__(failures)
+        self.clock, self.call_s = clock, call_s
+        self.models, self.timeouts = [], []
+
+    def generate(self, model, contents, config, req):
+        import httpx2
+
+        self.models.append(model)
+        timeout_s = config.http_options.timeout / 1000
+        self.timeouts.append(config.http_options.timeout)
+        if self.call_s > timeout_s:
+            self.calls += 1
+            self.clock.t += timeout_s
+            raise httpx2.ReadTimeout("zaman aşımı")
+        self.clock.t += self.call_s
+        return super().generate(model, contents, config, req)
+
+
+def _deadline_client(tmp_path, failures, call_s, max_attempts=10):
+    clk = FakeClock()
+    c = L.LLMClient(mode="mock", log_dir=tmp_path, sleep=clk.sleep, clock=clk,
+                    max_attempts=max_attempts)
+    c._backend = SlowFlakyBackend(failures, clk, call_s)
+    return c, clk
+
+
+def test_game_role_hits_30s_deadline_without_switching_model(tmp_path, monkeypatch):
+    monkeypatch.delenv("CALL_DEADLINE_GAME_S", raising=False)
+    c, clk = _deadline_client(tmp_path, [_api_error(503)] * 10, call_s=10)
+    start = clk.t
+    with pytest.raises(L.CallDeadlineError) as ei:
+        c.generate(role="npc", model="gemini-3.5-flash-lite", contents="x")
+    err = ei.value
+    assert clk.t - start <= 30                       # sınır aşılmadan durdu
+    assert set(c._backend.models) == {"gemini-3.5-flash-lite"}  # otomatik model geçişi YOK
+    # 503, 503, sonra 3. deneme kalan süreyle sınırlı HTTP timeout'una takıldı
+    assert err.role == "npc" and err.deadline_s == 30 and err.attempts == 3
+    assert "ReadTimeout" in err.last_error and err.elapsed_s == pytest.approx(30, abs=0.01)
+    rec = read_log(c)[-1]
+    assert rec["status"] == "deadline" and rec["deadline_s"] == 30
+
+
+def test_eval_role_gets_longer_budget(tmp_path, monkeypatch):
+    monkeypatch.delenv("CALL_DEADLINE_EVAL_S", raising=False)
+    # 3 başarısız deneme × 10 sn + backoff (~2+4+8) ≈ 44 sn: oyunda sınır aşılır, eval'de geçer
+    c, _ = _deadline_client(tmp_path, [_api_error(503)] * 3, call_s=10)
+    assert c.generate(role="eval_judge", contents="x").attempts == 4
+    c, _ = _deadline_client(tmp_path, [_api_error(503)] * 3, call_s=10)
+    with pytest.raises(L.CallDeadlineError):
+        c.generate(role="npc", contents="x")
+
+
+def test_http_timeout_is_remaining_budget(tmp_path):
+    c, _ = _deadline_client(tmp_path, [_api_error(503)], call_s=5)
+    c.generate(role="npc", contents="x", deadline_s=30)
+    first, second = c._backend.timeouts
+    assert first == 30_000 and second < first  # her deneme yalnız kalan süreyi alır
+
+
+def test_structured_correction_shares_one_deadline(tmp_path):
+    clk = FakeClock()
+    c = L.LLMClient(mode="mock", log_dir=tmp_path, sleep=clk.sleep, clock=clk)
+
+    calls = []
+
+    def slow_bad(req):
+        calls.append(req)
+        clk.t += 30  # ilk çağrı bütçenin tamamını yiyor
+        return "geçersiz"
+
+    L.register_mock_responder("yavas", slow_bad)
+    try:
+        with pytest.raises(L.CallDeadlineError):
+            c.generate_structured(role="yavas", schema=NpcLike, contents="x", deadline_s=30)
+        assert len(calls) == 1  # düzeltme denemesi yeni bir 30 sn ALMADI
+    finally:
+        L._MOCK_RESPONDERS.pop("yavas", None)
+
+
+def test_rate_limit_wait_longer_than_budget_raises():
+    clk = FakeClock()
+    rl = L.RateLimiter(clock=clk, sleep=clk.sleep)
+    lim = L.ModelLimits(rpm=1, tpm=10_000, rpd=100)
+    rl.acquire("m", lim, 10)
+    with pytest.raises(L._WaitTooLong):
+        rl.acquire("m", lim, 10, max_wait=30)  # ~60 sn bekleme gerekir
+    assert clk.sleeps == []  # boşuna beklemedi
+
+
+def test_httpx2_transport_errors_are_retryable():
+    httpx2 = pytest.importorskip("httpx2")
+    assert L._is_retryable(httpx2.ReadTimeout("zaman aşımı"))
+    assert L._is_retryable(httpx2.ConnectError("bağlantı yok"))
+    assert not L._is_retryable(ValueError("başka"))
+
+
 # ------------------------------------------------------ prompt dosyaları
 def test_infra_prompts_have_front_matter():
     from game.prompts import load_prompt

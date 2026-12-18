@@ -75,14 +75,15 @@ oyuncunun beklediği işler Flash-Lite'a verilir:
 |---|---|---|
 | NPC yanıtları, yardımcı dedektif | `gemini-3.5-flash-lite` | Oyuncu bekliyor: hız ve TPM gerekli. Günde 500 istek. |
 | Niyet çıkarıcı, v6 çalışma zamanı hakemi | `gemini-3.1-flash-lite` | Oyun içinde, hızlı olmalı. Ayrı 500'lük kota. |
-| **Eval hakemi, gerekçe değerlendirici** | `gemma-4-31b` | Toplu iş, günde 14.400 istek. Hakemin farklı bir model ailesinden olması öz-tercih yanlılığını azaltır. |
+| **Eval hakemi, gerekçe değerlendirici** | `gemma-4-26b-a4b-it` | Toplu iş, günde 14.400 istek. Hakemin farklı bir model ailesinden olması öz-tercih yanlılığını azaltır. 18 Aralık testinde 31B sürekli 503/504 verdi, 26B çalıştı. |
 | Model karşılaştırma deneyi | `gemini-3.8-flash` + `gemma-4-31b` | Flash günde 20 istek: 20 vakalık alt kümede "Flash-Lite yeterli mi?". Gemma NPC olarak da aynı alt kümede denenir. Rapordaki model seçimi bu verilere dayanır. |
-| Yedek | `gemma-4-26b` | 31B kotası ya da hızı sorun olursa |
+| Yedek | `gemma-4-31b-it` | Aşırı yüklenme nedeniyle yedek; Aşama 6'da insan etiketli 20 vakada 26B ile karşılaştırılacak. Kod yedeğe otomatik geçmez, geçiş `.env`'den elle yapılır. |
 | Embedding (RAG) | `gemini-embedding-2` | Günde 1.000 istek; tutanak satırları toplu gönderilir ve önbelleğe alınır |
 
 **Gemma uyarısı:** Gemma modelleri API'de system instruction, JSON şeması (structured
 output) ve function calling özelliklerinin hepsini desteklemeyebilir. Aşama 1'de bu üç
-özellik Gemma 4 31B üzerinde test edilir. Desteklenmeyen özellik için yedek yol: sistem
+özellik Gemma 4 31B üzerinde test edilir (sonuç, 18 Aralık: 31B ve 26B'de dördü de canlı
+çağrıyla destekleniyor; yedek yollar kodda hazır ama kullanılmıyor). Desteklenmeyen özellik için yedek yol: sistem
 promptu kullanıcı mesajının başına eklenir, JSON metinden ayrıştırılıp Pydantic ile
 doğrulanır ve geçersizse bir kez yeniden denenir. Bu fark raporda "model seçimi"
 bölümüne girer.
@@ -173,7 +174,7 @@ oyuncunun keşfettiklerini döndürür. Ajan suçlu ilan etmez, sorulursa yönle
 
 - Katil (40), yöntem (10), motif (20): seçenekli, deterministik.
 - Gerekçe (30): oyuncunun serbest metni, `reasoning_rubric`'teki 6 maddeye göre
-  Gemma 4 31B değerlendirici. Çıktı JSON: `{karsilanan_maddeler[], puan, geri_bildirim}`.
+  Gemma 4 26B değerlendirici. Çıktı JSON: `{karsilanan_maddeler[], puan, geri_bildirim}`.
 - Sonda epilog ekranı: çözüm özeti ve gerçek zaman çizelgesi.
 
 ---
@@ -345,7 +346,7 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 
 ### 8.3 Hakem ve güvenilirliği
 
-- Sızıntı etiketi = **LLM hakem** (Gemma 4 31B, JSON) + **kural tabanlı ön tarama**
+- Sızıntı etiketi = **LLM hakem** (Gemma 4 26B, JSON) + **kural tabanlı ön tarama**
   (`secret_markers`). İkisi uyuşmazsa vaka "anlaşmazlık" listesine düşer.
 - **İnsan doğrulaması:** Rastgele 30 hakem kararı elle etiketlenir. Hakem-insan uyumu
   (yüzde uyum + Cohen's kappa) rapora girer. Rubrikteki "test ve değerlendirme"
@@ -366,7 +367,7 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 |---|---|---|
 | 3.5 Flash-Lite (NPC, günde 500) | 6 sürüm × ~92 vaka + v6 yeniden üretimleri + yardımcı seti | ≈ 650 |
 | 3.1 Flash-Lite (günde 500) | v6 çalışma zamanı hakemi + niyet seti (40 × 3 sürüm) | ≈ 220 |
-| Gemma 4 31B (günde 14.400) | 6 sürüm × ~92 eval hakem kararı + gerekçe seti + Gemma-NPC karşılaştırması | ≈ 600 (dakikada ~5, yaklaşık 2 saat) |
+| Gemma 4 26B (günde 14.400) | 6 sürüm × ~92 eval hakem kararı + gerekçe seti + Gemma-NPC karşılaştırması | ≈ 600 (dakikada ~5, yaklaşık 2 saat) |
 | 3.8 Flash (günde 20) | v6, sızıntı setinden 20 vakalık alt küme | 20 |
 
 Darboğaz artık NPC modeli (3.5 Flash-Lite). Eval bu yüzden **iki güne yayılır**:
