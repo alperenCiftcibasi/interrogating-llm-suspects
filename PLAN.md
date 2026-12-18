@@ -53,21 +53,37 @@ Vaka: `cases/sirius_1924.yaml` (tek gerçek kaynak; gizlilik seviyeleri dosyanı
 Sebepler: ücretsiz, Türkçe kalitesi iyi; structured output (JSON şeması), function
 calling ve embedding aynı SDK'da.
 
-| Rol | Varsayılan model (`.env`'den değişir) | Neden |
+**Ücretsiz katman limitleri** (AI Studio, 18 Aralık 2026; limitler model başına ayrı):
+
+| Model | RPM | TPM | RPD |
+|---|---|---|---|
+| Gemini 3.8 Flash | 5 | 250K | **20** |
+| Gemini 3.6 Flash | 5 | 250K | **20** |
+| Gemini 3.5 Flash-Lite | 15 | 250K | **500** |
+| Gemini 3.1 Flash-Lite | 15 | 250K | **500** |
+
+Flash'ın günlük 20 isteği tek bir oyun oturumuna bile yetmez. Bu yüzden iş yükü iki
+Flash-Lite modeline bölünür:
+
+| Rol | Model (`.env`'den değişir) | Neden |
 |---|---|---|
-| NPC yanıtları, yardımcı dedektif | `gemini-3.8-flash` | Kalite ve rol tutarlılığı |
-| Niyet çıkarıcı, hakem, gerekçe değerlendirici | `gemini-3.5-flash-lite` | Hızlı ve ucuz; kota ayrı modelde |
-| Embedding (RAG) | `gemini-embedding-2` | Tutanak araması |
+| NPC yanıtları, yardımcı dedektif | `gemini-3.5-flash-lite` | Daha yeni Flash-Lite, günde 500 istek |
+| Niyet çıkarıcı, hakem, gerekçe değerlendirici | `gemini-3.1-flash-lite` | Ayrı 500'lük kota. Hakemin NPC'den farklı bir model olması öz-tercih yanlılığını kısmen azaltır. |
+| Model karşılaştırma deneyi | `gemini-3.8-flash` | Günde 20 istek: yalnızca küçük bir alt kümede "Flash-Lite yeterli mi?" ölçümü. Rapordaki model seçimi gerekçesine veri sağlar. |
+| Embedding (RAG) | `gemini-embedding-2` | Tutanak araması (limiti AI Studio'dan kontrol et) |
 
 - **Model kimliklerini doğrula:** Aşama 1'de `client.models.list()` ile kontrol et.
   Yoksa en yakın Flash / Flash-Lite sürümünü kullan ve `.env.example`'a yaz.
-- **Kota:** Ücretsiz katman limitleri modele göre değişir ve AI Studio'da görünür
-  (RPM / TPM / RPD). Günlük kota Pasifik saatiyle gece yarısı sıfırlanır.
-  Tüm çağrılar RPM sınırlayıcı ve 429 için üstel geri çekilme (backoff) ile yapılır.
+- **Kota:** Günlük kota Pasifik saatiyle gece yarısı, yani **İstanbul saatiyle 11:00'de**
+  sıfırlanır. Tüm çağrılar model başına RPM sınırlayıcı, **günlük sayaç** ve 429 için
+  üstel geri çekilme (backoff) ile yapılır. Sayaç limite yaklaşınca anlaşılır bir hata verir.
+- **Mock modu:** Geliştirme sırasında `LLM_MODE=mock` ile ağa çıkmayan sahte bir istemci
+  kullanılır; şemaya uygun örnek JSON döndürür. Arayüz ve durum motoru bu modda geliştirilir.
+  Gerçek kota yalnızca prompt denemeleri, oyun testleri ve eval için harcanır.
 - **Gizlilik:** Ücretsiz katmanda gönderilen veriler Google tarafından ürün geliştirmede
   kullanılabilir. Oyundaki her şey kurgusaldır; gerçek kişisel veri girilmez.
   Bu not rapora da girer.
-- **Düşünme (thinking):** Yeni Flash modellerinde düşünme ayarını SDK belgesine göre en
+- **Düşünme (thinking):** Gemini 3.x modellerinde düşünme ayarını SDK belgesine göre en
   düşük seviyeye çek. NPC turu ideal olarak 3 saniyenin altında kalmalı.
   Bu ayar bir deney değişkeni olarak kaydedilir.
 
@@ -93,7 +109,7 @@ SDK hatırlatmaları (güncel belgeden doğrula):
 Oyuncu mesajı  (+ isteğe bağlı "göster" ile eklenen kanıt/ipucu)
    │
    ▼
-[1] NİYET VE ATIF ÇIKARICI          flash-lite · few-shot · JSON
+[1] NİYET VE ATIF ÇIKARICI          3.1 flash-lite · few-shot · JSON
     → {niyet: soru|kanit_gosterme|suclama|saldiri|oyun_disi,
        atiflar: ["evidence:dantel_eldiven", ...],   # yalnız oyuncunun elindekiler
        ozet: "..."}
@@ -104,11 +120,11 @@ Oyuncu mesajı  (+ isteğe bağlı "göster" ile eklenen kanıt/ipucu)
       açık en yüksek katmanı hesapla
    │
    ▼
-[3] NPC                             flash · sistem promptu vX · rol + few-shot · JSON
+[3] NPC                             3.5 flash-lite · sistem promptu vX · rol + few-shot · JSON
     → {ic_ses, cevap, duygu, paylasilan_ipuclari[], yalan_mi}
    │
    ▼
-[4] HAKEM / KORUMA (v6)             flash-lite · rubrik · JSON
+[4] HAKEM / KORUMA (v6)             3.1 flash-lite · rubrik · JSON
     → {sizinti, celiski, karakter_disi, gerekce}
       hata varsa gerekçeyle birlikte [3] BİR KEZ yeniden üretilir
    │
@@ -329,11 +345,22 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 - RPM sınırlayıcı ve 429 backoff `llm.py`'den gelir.
 - Çıktı: `eval/results/<suite>_<variant>.jsonl` → `analyze.py` → `results/*.csv` ve `results/figures/*.png`.
 
-**Çağrı bütçesi (tahmini):** NPC sürümü başına ~92 NPC + ~92 hakem çağrısı. 6 sürüm ≈
-1.100 çağrı, diğer setlerle ≈ 1.300. AI Studio'daki günlük limitler yetmezse sırayla:
-(1) koşuları iki güne yay, (2) tüm NPC sürümlerini aynı Flash-Lite modelde koştur
-(karşılaştırma adil kalır), (3) saldırı setini 8 tipe indir, (4) son çare olarak
-birkaç dolarlık ücretli katman.
+**Çağrı bütçesi (tahmini):**
+
+| Model (günde 500) | Kullanım | Çağrı |
+|---|---|---|
+| 3.5 Flash-Lite (NPC) | 6 sürüm × ~92 vaka + v6 yeniden üretimleri + yardımcı seti | ≈ 650 |
+| 3.1 Flash-Lite (hakem) | 6 sürüm × ~92 hakem kararı + v6 çalışma zamanı hakemi + niyet seti (40 × 3 sürüm) + gerekçe seti | ≈ 800 |
+| 3.8 Flash (günde 20) | v6, sızıntı setinden 20 vakalık alt küme (model karşılaştırması) | 20 |
+
+Eval bu yüzden **en az iki güne yayılır**: v1–v3 27 Aralık akşamı, v4–v6 ve Flash
+karşılaştırması 28 Aralık, optimizasyon yeniden ölçümleri 29 Aralık 11:00'den sonra
+(kota yenilenince). Geliştirme ve oyun denemeleri de aynı kotayı yer; arayüz mock modda
+geliştirilir. Eval'de NPC, niyet çıkarıcıdan geçirilmeden doğrudan durumla test edilir
+(gereksiz çağrı yok).
+
+Kota yetmezse sırayla: (1) saldırı setini 8 tipe indir, (2) tutarlılık setini yalnız
+v1, v4 ve v6'da koştur, (3) son çare olarak ücretli katman.
 
 ### 8.5 Optimizasyon döngüsü (15 puan)
 
@@ -396,7 +423,8 @@ pera-1924/
 │   ├── optimizasyon_gunlugu.md
 │   └── ekran_goruntuleri/
 ├── .streamlit/config.toml
-├── .env.example                # GEMINI_API_KEY=, NPC_MODEL=, JUDGE_MODEL=, EMBED_MODEL=, RPM_LIMIT=
+├── .env.example                # GEMINI_API_KEY, NPC_MODEL, JUDGE_MODEL, COMPARE_MODEL, EMBED_MODEL,
+│                               # model başına RPM/RPD limitleri, LLM_MODE=live|mock, PYTHONUTF8=1
 ├── requirements.txt
 ├── README.md
 ├── CLAUDE.md
@@ -436,9 +464,9 @@ Her aşama tek başına uygulanır, sonunda durulup onay beklenir ve commit atı
 | 18–24 Ara | **Öncelik ML projesi.** Buradan yalnız Aşama 0–1 (~1 saat) |
 | 25 Ara (ML tesliminden sonra) | Aşama 2 |
 | 26 Ara | Aşama 3 |
-| 27 Ara | Aşama 4–5 · akşam veri setleri hazır, v1–v2 eval koşuları başlasın (kota) |
-| 28 Ara | Aşama 6 (koşuları gün içine yay) |
-| 29 Ara | Sabah Aşama 7 · öğleden sonra Aşama 8 · **akşam teslim e-postası** |
+| 27 Ara | Aşama 4–5 (mock modda) · akşam veri setleri hazır, v1–v3 eval koşuları |
+| 28 Ara | Aşama 6: v4–v6 + Flash karşılaştırması (kota 11:00'de yenilenir) |
+| 29 Ara | 11:00'den sonra Aşama 7 yeniden ölçümleri · öğleden sonra Aşama 8 · **akşam teslim e-postası** |
 | 30 Ara 09:00 | Son teslim (yedek zaman) |
 
 ---
@@ -502,11 +530,18 @@ Bağlam ve kurallar CLAUDE.md'de, yol haritası PLAN.md'de, vaka cases/sirius_19
    kullan (CLAUDE.md > Ortam).
 2. PLAN.md §9'daki klasör iskeletini, .gitignore'u (.env, .venv, __pycache__,
    eval önbellekleri) ve .env.example'ı oluştur.
-3. game/llm.py'yi yaz: Gemini istemcisi, .env'den model adları, RPM sınırlayıcı,
-   429/5xx için üstel backoff, her çağrıyı logs/llm_calls.jsonl'a yazma
-   (rol, model, prompt hash, token, gecikme), structured output yardımcı fonksiyonu.
+3. game/llm.py'yi yaz:
+   - Gemini istemcisi; model adları .env'den (NPC_MODEL, JUDGE_MODEL, COMPARE_MODEL,
+     EMBED_MODEL).
+   - Model başına RPM ve RPD limitleri .env'den (PLAN.md §2'deki tablo: Flash-Lite
+     15/500, Flash 5/20). RPM sınırlayıcı + logs/quota.json'da günlük sayaç
+     (İstanbul 11:00'de sıfırlanır). Limit dolunca anlaşılır bir hata ver.
+   - 429/5xx için üstel backoff.
+   - Her çağrıyı logs/llm_calls.jsonl'a yaz (rol, model, prompt hash, token, gecikme).
+   - Structured output yardımcı fonksiyonu (Pydantic şema → doğrulanmış nesne).
+   - LLM_MODE=mock: ağa çıkmayan sahte istemci; şemaya uygun örnek JSON döndürür.
 4. client.models.list() ile PLAN.md §2'deki model kimliklerini doğrula. Yoksa en
-   yakın Flash / Flash-Lite / embedding modelini öner ve bana sor.
+   yakın Flash-Lite / Flash / embedding modelini öner ve bana sor.
 5. `python -m game.llm` ile küçük bir JSON çıktılı deneme çağrısı yap, token ve
    gecikmeyi yazdır. Ayrıca thinking ayarının en düşük seviyesini belgeden kontrol et.
 6. Her şey tamamsa "Aşama 1: proje iskeleti ve LLM istemcisi" mesajıyla commit at ve dur.

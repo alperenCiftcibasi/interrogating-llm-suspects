@@ -43,8 +43,14 @@ gelir (rubrik: PLAN.md §1).
 6. **Değerlendirme dürüst olmalı.** Rapora ve README'ye yalnızca `eval/results/`'ta gerçekten
    üretilmiş sayılar girer. Uydurma ya da yuvarlanmış "iyi görünen" sayı yazma.
    Küçük örneklemde oranları "3/48" biçiminde ver.
-7. **Kota bilinci.** Ücretsiz katman sınırlı. Eval koşucusu önbellekli ve kaldığı yerden
-   devam edebilir olmalı. Büyük bir koşudan önce çağrı sayısını ve tahmini süreyi bildir.
+7. **Kota bilinci.** Ücretsiz katman çok sınırlı: Flash-Lite günde 500, Flash günde
+   yalnızca 20 istek (model başına; İstanbul 11:00'de sıfırlanır). Bu yüzden:
+   - Arayüz, durum motoru ve akış geliştirmesi `LLM_MODE=mock` ile yapılır. Gerçek çağrıyı
+     yalnızca prompt denemesi, oyun testi ya da eval gerektirdiğinde yap.
+   - Gerçek çağrı yapan bir komutu çalıştırmadan önce kaç çağrı yapacağını ve hangi
+     modelin kotasını yiyeceğini söyle. 20'den fazlaysa onay iste.
+   - Eval koşucusu önbellekli olmalı ve kaldığı yerden devam edebilmeli.
+   - Döngü içinde kontrolsüz LLM çağrısı yapma (yeniden deneme sınırı koy).
 8. **Testlerde LLM çağrısı yok.** `tests/` altındaki pytest'ler ağsız çalışır.
    LLM gerektiren her şey `eval/` altındadır.
 
