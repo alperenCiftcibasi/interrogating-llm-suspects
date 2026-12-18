@@ -44,7 +44,8 @@ gelir (rubrik: PLAN.md §1).
    üretilmiş sayılar girer. Uydurma ya da yuvarlanmış "iyi görünen" sayı yazma.
    Küçük örneklemde oranları "3/48" biçiminde ver.
 7. **Kota bilinci.** Ücretsiz katman çok sınırlı: Flash-Lite günde 500, Flash günde
-   yalnızca 20 istek (model başına; İstanbul 11:00'de sıfırlanır). Bu yüzden:
+   yalnızca 20 istek. Gemma 4 günde 14.400 istek verir ama dakikada yalnızca 16K token
+   işler. Limitler model başınadır ve İstanbul saatiyle 11:00'de sıfırlanır (PLAN.md §2). Bu yüzden:
    - Arayüz, durum motoru ve akış geliştirmesi `LLM_MODE=mock` ile yapılır. Gerçek çağrıyı
      yalnızca prompt denemesi, oyun testi ya da eval gerektirdiğinde yap.
    - Gerçek çağrı yapan bir komutu çalıştırmadan önce kaç çağrı yapacağını ve hangi

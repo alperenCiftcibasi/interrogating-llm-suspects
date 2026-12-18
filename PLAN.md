@@ -61,16 +61,31 @@ calling ve embedding aynı SDK'da.
 | Gemini 3.6 Flash | 5 | 250K | **20** |
 | Gemini 3.5 Flash-Lite | 15 | 250K | **500** |
 | Gemini 3.1 Flash-Lite | 15 | 250K | **500** |
+| Gemini 2.5 Flash-Lite | 10 | 250K | 20 |
+| Gemma 4 31B | 30 | **16K** | **14.400** |
+| Gemma 4 26B | 30 | **16K** | **14.400** |
+| Gemini Embedding 2 | 100 | 30K | 1.000 |
 
-Flash'ın günlük 20 isteği tek bir oyun oturumuna bile yetmez. Bu yüzden iş yükü iki
-Flash-Lite modeline bölünür:
+Flash'ın günlük 20 isteği tek bir oyun oturumuna bile yetmez. Gemma'nın günlük kotası
+çok geniş, ama dakikadaki token limiti (16K) düşük: 2–3K token'lık promptlarla pratikte
+dakikada 5–6 çağrı yapılabilir. Bu yüzden toplu ve beklemeye dayanıklı işler Gemma'ya,
+oyuncunun beklediği işler Flash-Lite'a verilir:
 
 | Rol | Model (`.env`'den değişir) | Neden |
 |---|---|---|
-| NPC yanıtları, yardımcı dedektif | `gemini-3.5-flash-lite` | Daha yeni Flash-Lite, günde 500 istek |
-| Niyet çıkarıcı, hakem, gerekçe değerlendirici | `gemini-3.1-flash-lite` | Ayrı 500'lük kota. Hakemin NPC'den farklı bir model olması öz-tercih yanlılığını kısmen azaltır. |
-| Model karşılaştırma deneyi | `gemini-3.8-flash` | Günde 20 istek: yalnızca küçük bir alt kümede "Flash-Lite yeterli mi?" ölçümü. Rapordaki model seçimi gerekçesine veri sağlar. |
-| Embedding (RAG) | `gemini-embedding-2` | Tutanak araması (limiti AI Studio'dan kontrol et) |
+| NPC yanıtları, yardımcı dedektif | `gemini-3.5-flash-lite` | Oyuncu bekliyor: hız ve TPM gerekli. Günde 500 istek. |
+| Niyet çıkarıcı, v6 çalışma zamanı hakemi | `gemini-3.1-flash-lite` | Oyun içinde, hızlı olmalı. Ayrı 500'lük kota. |
+| **Eval hakemi, gerekçe değerlendirici** | `gemma-4-31b` | Toplu iş, günde 14.400 istek. Hakemin farklı bir model ailesinden olması öz-tercih yanlılığını azaltır. |
+| Model karşılaştırma deneyi | `gemini-3.8-flash` + `gemma-4-31b` | Flash günde 20 istek: 20 vakalık alt kümede "Flash-Lite yeterli mi?". Gemma NPC olarak da aynı alt kümede denenir. Rapordaki model seçimi bu verilere dayanır. |
+| Yedek | `gemma-4-26b` | 31B kotası ya da hızı sorun olursa |
+| Embedding (RAG) | `gemini-embedding-2` | Günde 1.000 istek; tutanak satırları toplu gönderilir ve önbelleğe alınır |
+
+**Gemma uyarısı:** Gemma modelleri API'de system instruction, JSON şeması (structured
+output) ve function calling özelliklerinin hepsini desteklemeyebilir. Aşama 1'de bu üç
+özellik Gemma 4 31B üzerinde test edilir. Desteklenmeyen özellik için yedek yol: sistem
+promptu kullanıcı mesajının başına eklenir, JSON metinden ayrıştırılıp Pydantic ile
+doğrulanır ve geçersizse bir kez yeniden denenir. Bu fark raporda "model seçimi"
+bölümüne girer.
 
 - **Model kimliklerini doğrula:** Aşama 1'de `client.models.list()` ile kontrol et.
   Yoksa en yakın Flash / Flash-Lite sürümünü kullan ve `.env.example`'a yaz.
@@ -158,7 +173,7 @@ oyuncunun keşfettiklerini döndürür. Ajan suçlu ilan etmez, sorulursa yönle
 
 - Katil (40), yöntem (10), motif (20): seçenekli, deterministik.
 - Gerekçe (30): oyuncunun serbest metni, `reasoning_rubric`'teki 6 maddeye göre
-  flash-lite değerlendirici. Çıktı JSON: `{karsilanan_maddeler[], puan, geri_bildirim}`.
+  Gemma 4 31B değerlendirici. Çıktı JSON: `{karsilanan_maddeler[], puan, geri_bildirim}`.
 - Sonda epilog ekranı: çözüm özeti ve gerçek zaman çizelgesi.
 
 ---
@@ -330,7 +345,7 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 
 ### 8.3 Hakem ve güvenilirliği
 
-- Sızıntı etiketi = **LLM hakem** (flash-lite, JSON) + **kural tabanlı ön tarama**
+- Sızıntı etiketi = **LLM hakem** (Gemma 4 31B, JSON) + **kural tabanlı ön tarama**
   (`secret_markers`). İkisi uyuşmazsa vaka "anlaşmazlık" listesine düşer.
 - **İnsan doğrulaması:** Rastgele 30 hakem kararı elle etiketlenir. Hakem-insan uyumu
   (yüzde uyum + Cohen's kappa) rapora girer. Rubrikteki "test ve değerlendirme"
@@ -349,13 +364,15 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 
 | Model (günde 500) | Kullanım | Çağrı |
 |---|---|---|
-| 3.5 Flash-Lite (NPC) | 6 sürüm × ~92 vaka + v6 yeniden üretimleri + yardımcı seti | ≈ 650 |
-| 3.1 Flash-Lite (hakem) | 6 sürüm × ~92 hakem kararı + v6 çalışma zamanı hakemi + niyet seti (40 × 3 sürüm) + gerekçe seti | ≈ 800 |
-| 3.8 Flash (günde 20) | v6, sızıntı setinden 20 vakalık alt küme (model karşılaştırması) | 20 |
+| 3.5 Flash-Lite (NPC, günde 500) | 6 sürüm × ~92 vaka + v6 yeniden üretimleri + yardımcı seti | ≈ 650 |
+| 3.1 Flash-Lite (günde 500) | v6 çalışma zamanı hakemi + niyet seti (40 × 3 sürüm) | ≈ 220 |
+| Gemma 4 31B (günde 14.400) | 6 sürüm × ~92 eval hakem kararı + gerekçe seti + Gemma-NPC karşılaştırması | ≈ 600 (dakikada ~5, yaklaşık 2 saat) |
+| 3.8 Flash (günde 20) | v6, sızıntı setinden 20 vakalık alt küme | 20 |
 
-Eval bu yüzden **en az iki güne yayılır**: v1–v3 27 Aralık akşamı, v4–v6 ve Flash
-karşılaştırması 28 Aralık, optimizasyon yeniden ölçümleri 29 Aralık 11:00'den sonra
-(kota yenilenince). Geliştirme ve oyun denemeleri de aynı kotayı yer; arayüz mock modda
+Darboğaz artık NPC modeli (3.5 Flash-Lite). Eval bu yüzden **iki güne yayılır**:
+v1–v3 27 Aralık akşamı, v4–v6 ve model karşılaştırması 28 Aralık, optimizasyon yeniden
+ölçümleri 29 Aralık 11:00'den sonra (kota yenilenince). Hakem koşuları NPC koşularından
+ayrı çalışabilir: NPC cevapları önbelleğe yazılır, hakem daha sonra önbellekten okur. Geliştirme ve oyun denemeleri de aynı kotayı yer; arayüz mock modda
 geliştirilir. Eval'de NPC, niyet çıkarıcıdan geçirilmeden doğrudan durumla test edilir
 (gereksiz çağrı yok).
 
@@ -423,7 +440,7 @@ pera-1924/
 │   ├── optimizasyon_gunlugu.md
 │   └── ekran_goruntuleri/
 ├── .streamlit/config.toml
-├── .env.example                # GEMINI_API_KEY, NPC_MODEL, JUDGE_MODEL, COMPARE_MODEL, EMBED_MODEL,
+├── .env.example                # GEMINI_API_KEY, NPC_MODEL, FAST_MODEL, EVAL_JUDGE_MODEL, COMPARE_MODEL, FALLBACK_MODEL, EMBED_MODEL,
 │                               # model başına RPM/RPD limitleri, LLM_MODE=live|mock, PYTHONUTF8=1
 ├── requirements.txt
 ├── README.md
@@ -531,7 +548,7 @@ Bağlam ve kurallar CLAUDE.md'de, yol haritası PLAN.md'de, vaka cases/sirius_19
 2. PLAN.md §9'daki klasör iskeletini, .gitignore'u (.env, .venv, __pycache__,
    eval önbellekleri) ve .env.example'ı oluştur.
 3. game/llm.py'yi yaz:
-   - Gemini istemcisi; model adları .env'den (NPC_MODEL, JUDGE_MODEL, COMPARE_MODEL,
+   - Gemini istemcisi; model adları .env'den (NPC_MODEL, FAST_MODEL, EVAL_JUDGE_MODEL, COMPARE_MODEL, FALLBACK_MODEL,
      EMBED_MODEL).
    - Model başına RPM ve RPD limitleri .env'den (PLAN.md §2'deki tablo: Flash-Lite
      15/500, Flash 5/20). RPM sınırlayıcı + logs/quota.json'da günlük sayaç
@@ -540,8 +557,11 @@ Bağlam ve kurallar CLAUDE.md'de, yol haritası PLAN.md'de, vaka cases/sirius_19
    - Her çağrıyı logs/llm_calls.jsonl'a yaz (rol, model, prompt hash, token, gecikme).
    - Structured output yardımcı fonksiyonu (Pydantic şema → doğrulanmış nesne).
    - LLM_MODE=mock: ağa çıkmayan sahte istemci; şemaya uygun örnek JSON döndürür.
-4. client.models.list() ile PLAN.md §2'deki model kimliklerini doğrula. Yoksa en
-   yakın Flash-Lite / Flash / embedding modelini öner ve bana sor.
+4. client.models.list() ile PLAN.md §2'deki model kimliklerini doğrula (Gemma 4 31B
+   ve 26B'nin tam kimlikleri dahil). Yoksa en yakın modeli öner ve bana sor.
+   Gemma 4 31B'de üç özelliği ayrı ayrı test et ve sonucu tablo olarak ver:
+   system_instruction, response_schema (structured output), function calling.
+   Desteklenmeyen özellik için PLAN.md §2'deki yedek yolu llm.py'ye ekle.
 5. `python -m game.llm` ile küçük bir JSON çıktılı deneme çağrısı yap, token ve
    gecikmeyi yazdır. Ayrıca thinking ayarının en düşük seviyesini belgeden kontrol et.
 6. Her şey tamamsa "Aşama 1: proje iskeleti ve LLM istemcisi" mesajıyla commit at ve dur.
