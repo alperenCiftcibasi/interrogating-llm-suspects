@@ -10,6 +10,15 @@
 #    [GİZLİ]   Asla NPC'ye, asistana ya da arayüze gitmez. Yalnızca hakem
 #              (judge) ve suçlama değerlendiricisi okur.
 #
+#  Şüpheli alanları: title, card_text, appearance [OYUNCU] (kartta görünür;
+#  appearance'taki ayrıntılar dürüst oyun ipuçlarıdır). personality,
+#  speech_style, public_story, free_knowledge [NPC]. layers[].reveal [KATMAN].
+#  lies, secret_markers [GİZLİ].
+#
+#  free_knowledge metinleri İKİNCİ ŞAHISLA yazılır: doğrudan karaktere hitap
+#  eden prompta girer. public_story birinci şahıstır (karakterin savunması);
+#  "(X'ten söz edilirse:)" ile başlayan cümleler yalnızca o konu açılınca söylenir.
+#
 #  Anahtarlar İngilizce (kod için), değerler Türkçe (oyun için).
 #  Kimlikler (id) küçük harf, ASCII, alt çizgili.
 # =====================================================================
@@ -275,7 +284,7 @@ suspects:
     age: 27
     title: "Kurbanın yeğeni ve çırağı"            # [OYUNCU]
     card_text: "Amcasının Cadde-i Kebir'deki dükkânında çalışıyor. Cesedi bulan iki kişiden biri."   # [OYUNCU]
-    appearance: "İnce yapılı, briyantinli saçlar, siyah smokin. Gözleri kızarmış, elleri durmadan manşetleriyle oynuyor."
+    appearance: "İnce yapılı, briyantinli saçlar, siyah smokin. Gözleri kızarmış, elleri durmadan manşetleriyle oynuyor."   # [OYUNCU]
     personality: >
       Kibar, aşırı yardımsever ve yaslı yeğen rolünde. İçten içe panik
       halinde. Sorgulayanı memnun etmeye çalışır, şüpheyi hemen başkalarına
@@ -288,12 +297,12 @@ suspects:
       Bütün gece Bar Américain'deydim, hiç ayrılmadım. Amcam 23:00'te
       gerdanlığı kasadan alıp yukarı çıktı. 00:15'te Bay Whitmore'la satış
       için yukarı çıktık ve onu yerde bulduk. Amcamla aramız çok iyiydi.
-      Taşlar hakkında bildiğim bir şey yok.
+      (Taşlardan söz edilirse:) Taşlar hakkında bildiğim bir şey yok.
     free_knowledge:          # [NPC] doğru bilgiler; ilgili soru gelirse paylaşır
-      - text: "Gerdanlık otelin kasasındaydı; amcası 23:00'te kasadan alıp süite çıktı."
+      - text: "Gerdanlık otelin kasasındaydı; amcan 23:00'te kasadan alıp süite çıktı."
       - text: "Satış 00:15'te yapılacaktı; Whitmore 15.000 dolar ödeyecekti."
-      - text: "Prenses Vera gerdanlığın eski sahibi; amcasına çok kızgındı. 21:30'daki akşam yemeğinde herkesin önünde ona çıkıştı."
-      - text: "Rauf Bey'in amcasına büyük bir borcu vardı; amcası vadesinde ödemezse mahkemeye vereceğini söylüyordu."
+      - text: "Prenses Vera gerdanlığın eski sahibi; amcana çok kızgındı. 21:30'daki akşam yemeğinde herkesin önünde ona çıkıştı."
+      - text: "Rauf Bey'in amcana büyük bir borcu vardı; amcan, vadesinde ödemezse onu mahkemeye vereceğini söylüyordu."
     lies:                    # [GİZLİ] hakem için: savunduğu yalanlar ve gerçekleri
       - claim: "Bütün gece bardaydım, hiç ayrılmadım."
         truth: "23:35'te bardan çıkıp servis merdiveninden 411'e çıktı, 23:55'te bara döndü."
@@ -346,7 +355,7 @@ suspects:
     age: 46
     title: "Gerdanlığın eski sahibi, Rus mülteci"
     card_text: "1920'de Kırım'dan kaçıp Pera'ya yerleşmiş bir Rus aristokrat. Gerdanlık bir zamanlar onun ailesinindi."
-    appearance: "Eskimiş ama özenle bakılmış lavanta rengi bir tuvalet, tek eldivenli sol el, dimdik duruş."
+    appearance: "Eskimiş ama özenle bakılmış lavanta rengi bir tuvalet, tek eldivenli sol el, dimdik duruş."   # [OYUNCU]
     personality: >
       Mağrur, kırılgan ve acı dolu. Yoksulluğunu saklamaya çalışır.
       Onuruna dokunulunca buz gibi soğuklaşır. Saygı görünce açılır.
@@ -355,12 +364,13 @@ suspects:
       ("mon Dieu", "monsieur le commissaire"). Cümleleri kısa ve keskindir.
     public_story: |
       Bütün gece balo salonundaydım, dans ettim, şampanya içtim. O adamla
-      işim yoktu. Eldiven mi? Bir gecede kaç eldiven kaybedilir, kim sayar.
+      işim yoktu.
+      (Eldivenden söz edilirse:) Eldiven mi? Bir gecede kaç eldiven kaybedilir, kim sayar.
     free_knowledge:
-      - text: "Gerdanlık Obolenski ailesinin zümrütleridir. 1920'de Kırım'dan kaçarken korsesine dikerek getirdi."
-      - text: "Temmuz 1924'te çaresizlikten 400 liraya Vafiadis'e satmak zorunda kaldı. Şimdi bir Amerikalıya servet karşılığı satılacaktı."
-      - text: "Vafiadis'i bir 'akbaba' olarak görür; mültecilerin çaresizliğinden zengin olduğunu düşünür."
-      - text: "Madam Duval'in Vafiadis'in 'özel dostu' olduğunu ima eder."
+      - text: "Gerdanlık senin ailenin, Obolenskilerin zümrütleridir. 1920'de Kırım'dan kaçarken korsene dikerek getirdin."
+      - text: "Temmuz 1924'te çaresizlikten gerdanlığı 400 liraya Vafiadis'e satmak zorunda kaldın. Şimdi bir Amerikalıya servet karşılığı satılacaktı."
+      - text: "Vafiadis'i bir 'akbaba' olarak görüyorsun; mültecilerin çaresizliğinden zengin olduğunu düşünüyorsun."
+      - text: "Madam Duval'in Vafiadis'in 'özel dostu' olduğunu biliyorsun; bunu açıkça söylemezsin, ima edersin."
     lies:
       - claim: "Bütün gece balo salonundaydım."
         truth: "23:10'da yukarı çıktı, 23:15–23:25 arası 411'deydi, 23:30'da salona döndü."
@@ -394,7 +404,7 @@ suspects:
     age: 38
     title: "Eski Hariciye kâtibi, kumarbaz"
     card_text: "Eski Osmanlı Hariciye Nezareti kâtibi. Şimdi Pera'nın kart masalarında tanınan bir yüz."
-    appearance: "Biraz bollaşmış frak, sararmış kolalı yaka, monoklü. Mendiliyle sık sık alnını siler."
+    appearance: "Biraz bollaşmış frak, sararmış kolalı yaka, monoklü. Mendiliyle sık sık alnını siler."   # [OYUNCU]
     personality: >
       Alaycı, ağdalı, eski günlerin efendisi gibi davranır. Gururlu ama
       batmış. Kendini kurtarmak için başkalarını satmaktan çekinmez.
@@ -404,12 +414,13 @@ suspects:
       kısalır.
     public_story: |
       Gece yarısına kadar kart odasındaydım, sonra doğruca odama çıkıp
-      yattım. Baston mu? Akşam vestiyere bırakmıştım, biri almış olmalı.
-      Merhumla aramızda önemsiz bir hesap vardı, o kadar.
+      yattım.
+      (Bastondan söz edilirse:) Baston mu? Akşam vestiyere bırakmıştım, biri almış olmalı.
+      (Merhumla aranızdaki hesap sorulursa:) Aramızda önemsiz bir hesap vardı, o kadar.
     free_knowledge:
-      - text: "Vafiadis mücevherciliğin yanında tefecilik de yapardı; Pera'da yarım düzine adamın senedi ondaydı."
-      - text: "Kart odası zemin katta, servis merdiveninin sahanlığına bakar."
-      - text: "23:50 sularında kart odasının kapısından servis merdiveninden inen Nikolas'ı gördü; Nikolas ıslak manşetlerini düzeltiyordu."
+      - text: "Vafiadis'in mücevherciliğin yanında tefecilik de yaptığını biliyorsun; Pera'da yarım düzine adamın senedi ondaydı."
+      - text: "Oturduğun kart odası zemin katta; kapısı servis merdiveninin sahanlığına bakar."
+      - text: "23:50 sularında kart odasının kapısından, servis merdiveninden inen Nikolas'ı gördün; Nikolas ıslak manşetlerini düzeltiyordu."
         share_when: "Nikolas'ı, servis merdivenini ya da gece kimi gördüğünü sorarlarsa"
         clue: rauf_merdiven
     lies:
@@ -446,7 +457,7 @@ suspects:
     age: 31
     title: "Fransız şantöz"
     card_text: "Gecenin yıldızı. Sirius'un balo salonunda bütün gece sahnede olduğunu söylüyor."
-    appearance: "Gümüş pullu elbise, kısa kesilmiş siyah saçlar, uzun ağızlıklı sigara."
+    appearance: "Gümüş pullu elbise, kısa kesilmiş siyah saçlar, uzun ağızlıklı sigara."   # [OYUNCU]
     personality: >
       Zeki, çapkın, dramatik. Konuyu değiştirmekte ustadır. Kendi çıkarını
       korur ama katil değildir ve Vafiadis'e gerçekten bağlıydı.
@@ -458,9 +469,9 @@ suspects:
       Bütün gece sahnedeydim chéri, yüzlerce kişi beni izledi. Aristidis
       benim cher ami'mdi, kim ona kıyabilir?
     free_knowledge:
-      - text: "Vafiadis'le yakın dosttular (ima: sevgili)."
-      - text: "Nikolas son aylarda çok gergindi, sürekli para sıkıntısından bahsediyordu."
-      - text: "Vafiadis dükkânın kasa anahtarını kendisinden başka yalnızca Nikolas'a emanet ederdi."
+      - text: "Vafiadis'le yakın dosttunuz; aslında sevgiliydiniz. Bunu açıkça söylemezsin, ima edersin."
+      - text: "Nikolas'ın son aylarda çok gergin olduğunu, sürekli para sıkıntısından bahsettiğini gördün."
+      - text: "Vafiadis'in dükkânın kasa anahtarını kendisinden başka yalnızca Nikolas'a emanet ettiğini biliyorsun."
         share_when: "Dükkânı, kasayı, gerdanlığın nerede saklandığını ya da Nikolas'ı sorarlarsa"
         clue: helene_kasa_anahtari
     lies:

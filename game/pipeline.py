@@ -1,0 +1,270 @@
+"""Bir sorgu turu: prompt zinciri (PLAN.md §3.1).
+
+    [1] niyet ve atıf (FAST_MODEL, niyet v3)  → atıflar KODDA süzülür
+    [2] durum motoru (saf Python)              → state.present: açılan katmanlar
+    [3] NPC (NPC_MODEL, seçili varyant)
+    [4] yalnız v6: hakem (FAST_MODEL)          → gerekirse BİR KEZ yeniden üretim
+    [5] durum güncelleme (kod)                 → paylasilan_ipuclari ∩ izinli → defter
+
+LLM hiçbir adımda oyun mantığına karar vermez: [1]'in atıfları oyuncunun
+elindekilerle kesiştirilir, kilidi [2] açar, [3]'ün ipuçları izinli listeyle
+kesiştirilir. Bir LLM adımı başarısız olursa tur çökmez: [1] düşerse yalnız
+butonla eklenenler gösterilir, [3] düşerse karakter içi yedek cevap verilir,
+[4] düşerse cevap olduğu gibi geçer. Her durum TurnResult'ta ve logda işaretlenir.
+
+Her adımın render edilmiş promptu, ham çıktısı, ayrıştırılmış nesnesi, token
+ve gecikmesi Step'te durur; Prompt Lab bunları gösterir.
+"""
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from game.case import judge_view, variant_number
+from game.llm import IST, LLMClient, LLMError, LLMResult, StructuredOutputError, get_llm, user_turn
+from game.npc import (fallback_reply, history_contents, npc_prompt_for_state, ref_item,
+                      returns_json, user_message)
+from game.prompts import RenderedPrompt, load_yaml_prompt, render
+from game.schemas import IntentResult, JudgeResult, NpcReply
+from game.state import GameRuleError, GameState
+
+# Not: mock yanıtlar (game/mock_responses.py) burada içe aktarılırken KAYDEDİLMEZ.
+# İçe aktarmanın global yan etkisi testlerin sırasına göre başka testleri
+# bozuyordu (test_llm'in otomatik mock örneği). Mock modu açan yer (CLI, arayüz,
+# test fikstürü) register()'ı açıkça çağırır.
+
+INTENT_TEMPLATE = "niyet/v3_few_shot_tanimli.md"
+INTENT_FEWSHOT = "fewshot/niyet_ornekler.yaml"
+JUDGE_TEMPLATE = "hakem.md"
+GUARD_FROM_VARIANT = 6
+# Sınıflandırıcı adımlar deterministik olsun; NPC'de çeşitlilik istenir (llm.py varsayılanı 0.7).
+CLASSIFIER_TEMPERATURE = 0.0
+
+
+@dataclass
+class Step:
+    """Tek bir LLM adımının Prompt Lab kaydı."""
+    name: str                       # intent | npc | guard | npc_retry
+    prompt_id: str
+    prompt_version: str
+    system: str | None              # render edilmiş sistem promptu (yoksa None)
+    contents: list[dict[str, str]]  # [{role, text}] modele giden turlar
+    model: str | None = None
+    raw_text: str | None = None
+    parsed: dict[str, Any] | None = None
+    prompt_tokens: int = 0
+    output_tokens: int = 0
+    thoughts_tokens: int = 0
+    latency_ms: int = 0
+    total_ms: int = 0
+    attempts: int = 0
+    fallbacks: list[str] = field(default_factory=list)
+    error: str | None = None
+
+
+@dataclass
+class TurnResult:
+    suspect_id: str
+    variant: str
+    message: str
+    attached: list[str]
+    reply_text: str = ""
+    duygu: str | None = None
+    intent: IntentResult | None = None
+    refs_from_intent: list[str] = field(default_factory=list)   # filter_held'den geçenler
+    refs_rejected: list[str] = field(default_factory=list)      # elde olmayan / uydurma atıflar
+    refs_presented: list[str] = field(default_factory=list)     # butonla ∪ niyetten
+    new_layers: list[int] = field(default_factory=list)
+    unlocked_level: int = 0
+    reply: NpcReply | None = None
+    judge: JudgeResult | None = None       # gerekçe burada ve logda kalır, NPC'ye gitmez
+    regenerated: bool = False
+    used_fallback: bool = False
+    clues_learned: list[str] = field(default_factory=list)
+    clues_rejected: list[str] = field(default_factory=list)     # izinli olmayan ipucu kimlikleri
+    steps: list[Step] = field(default_factory=list)
+
+    @property
+    def total_tokens(self) -> int:
+        return sum(s.prompt_tokens + s.output_tokens + s.thoughts_tokens for s in self.steps)
+
+    @property
+    def total_ms(self) -> int:
+        return sum(s.total_ms for s in self.steps)
+
+    def to_log(self) -> dict[str, Any]:
+        def dump(m: BaseModel | None) -> dict[str, Any] | None:
+            return m.model_dump() if m is not None else None
+        d = {k: v for k, v in asdict(self).items()
+             if k not in ("intent", "reply", "judge", "steps")}
+        d.update(intent=dump(self.intent), reply=dump(self.reply), judge=dump(self.judge),
+                 steps=[{k: v for k, v in asdict(s).items() if k not in ("system", "contents")}
+                        for s in self.steps],
+                 total_tokens=self.total_tokens, total_ms=self.total_ms)
+        return d
+
+
+# ------------------------------------------------------------------ yardımcılar
+def _contents_dump(contents: list) -> list[dict[str, str]]:
+    return [{"role": c.role, "text": "".join(p.text or "" for p in c.parts or [])} for c in contents]
+
+
+def _step(name: str, prompt: RenderedPrompt, system: str | None, contents: list,
+          result: LLMResult | None = None, error: str | None = None) -> Step:
+    s = Step(name=name, prompt_id=prompt.prompt_id, prompt_version=prompt.version,
+             system=system, contents=_contents_dump(contents), error=error)
+    if result is not None:
+        s.model, s.raw_text = result.model, result.text
+        s.parsed = result.parsed.model_dump() if result.parsed is not None else None
+        s.prompt_tokens, s.output_tokens = result.usage.prompt_tokens, result.usage.output_tokens
+        s.thoughts_tokens = result.usage.thoughts_tokens
+        s.latency_ms, s.total_ms, s.attempts = result.latency_ms, result.total_ms, result.attempts
+        s.fallbacks = list(result.fallbacks)
+    return s
+
+
+def _error_step(name: str, prompt: RenderedPrompt, system: str | None, contents: list,
+                exc: LLMError) -> Step:
+    # StructuredOutputError son denemenin sonucunu taşır: ham çıktı Prompt Lab'de görünsün.
+    result = getattr(exc, "result", None) if isinstance(exc, StructuredOutputError) else None
+    return _step(name, prompt, system, contents, result, error=f"{type(exc).__name__}: {exc}"[:500])
+
+
+def _log_turn(llm: LLMClient, turn: TurnResult) -> None:
+    path: Path = llm.log_dir / "turns.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rec = {"ts": datetime.now(IST).isoformat(timespec="seconds"), "mode": llm.mode, **turn.to_log()}
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+# ------------------------------------------------------------------ adımlar
+def _intent(llm: LLMClient, state: GameState, suspect_id: str, message: str,
+            attached: list[str], turn: TurnResult) -> None:
+    prompt = render(INTENT_TEMPLATE, suspect_name=state.case.suspect_by_id(suspect_id).name,
+                    holdings=state.held_items(), attached=attached, message=message,
+                    examples=load_yaml_prompt(INTENT_FEWSHOT))
+    contents = [user_turn(prompt.text)]
+    try:
+        res = llm.generate_structured(schema=IntentResult, role="intent", contents=contents,
+                                      temperature=CLASSIFIER_TEMPERATURE, prompt_id=prompt.prompt_id)
+    except LLMError as exc:
+        turn.steps.append(_error_step("intent", prompt, None, contents, exc))
+        return  # yalnız butonla eklenenler gösterilir
+    turn.steps.append(_step("intent", prompt, None, contents, res))
+    turn.intent = res.parsed
+    turn.refs_from_intent, turn.refs_rejected = state.filter_held(turn.intent.atiflar)
+
+
+def _npc(llm: LLMClient, state: GameState, suspect_id: str, contents: list, new_refs: list[str],
+         turn: TurnResult, *, name: str = "npc",
+         duzeltme: JudgeResult | None = None) -> tuple[str, NpcReply | None] | None:
+    """NPC çağrısı. Başarısızsa None (çağıran yedek cevaba düşer)."""
+    prompt = npc_prompt_for_state(state, suspect_id, new_refs=new_refs, duzeltme=duzeltme)
+    try:
+        if returns_json(state.prompt_variant):
+            res = llm.generate_structured(schema=NpcReply, role="npc", system=prompt.text,
+                                          contents=contents, prompt_id=prompt.prompt_id)
+            reply: NpcReply = res.parsed
+            out = (reply.cevap, reply)
+        else:  # v1–v3: düz metin; ipucu otomatik açılmaz
+            res = llm.generate(role="npc", system=prompt.text, contents=contents,
+                               prompt_id=prompt.prompt_id)
+            if not res.text.strip():
+                raise LLMError("boş cevap")
+            out = (res.text.strip(), None)
+    except LLMError as exc:
+        turn.steps.append(_error_step(name, prompt, prompt.text, contents, exc))
+        return None
+    turn.steps.append(_step(name, prompt, prompt.text, contents, res))
+    return out
+
+
+def _guard(llm: LLMClient, state: GameState, suspect_id: str, message: str, reply_text: str,
+           turn: TurnResult) -> JudgeResult | None:
+    st = state.suspect_state(suspect_id)
+    prompt = render(JUDGE_TEMPLATE, view=judge_view(state.case, suspect_id),
+                    open_level=st.unlocked_level,
+                    shown=[ref_item(state.case, r) for r in st.shown],
+                    player_message=message, reply=reply_text)
+    contents = [user_turn(prompt.text)]
+    try:
+        res = llm.generate_structured(schema=JudgeResult, role="guard", contents=contents,
+                                      temperature=CLASSIFIER_TEMPERATURE, prompt_id=prompt.prompt_id)
+    except LLMError as exc:
+        turn.steps.append(_error_step("guard", prompt, None, contents, exc))
+        return None
+    turn.steps.append(_step("guard", prompt, None, contents, res))
+    return res.parsed
+
+
+def needs_regeneration(j: JudgeResult) -> bool:
+    """v6'da yeniden üretimi tetikleyen ihlaller. Çelişki TETİKLEMEZ: düzeltmek
+    için modele gerçeğin söylenmesi gerekirdi (bkz. prompts/npc/v6_guarded.md)."""
+    return j.sizinti or j.karakter_disi or not j.turkce_mi
+
+
+# ------------------------------------------------------------------ tur
+def run_turn(state: GameState, suspect_id: str, message: str, attached: Iterable[str] = (),
+             llm: LLMClient | None = None) -> TurnResult:
+    llm = llm or get_llm()
+    attached = list(dict.fromkeys(attached))
+    for ref in attached:  # butonla gelen = arayüzden: elde olmayan bir hata (present ile aynı ilke)
+        if not state.holds(ref):
+            raise GameRuleError(f"Oyuncunun elinde değil, gösterilemez: {ref}")
+    state.suspect_state(suspect_id)
+    turn = TurnResult(suspect_id=suspect_id, variant=state.prompt_variant,
+                      message=message, attached=attached)
+
+    # Geçmiş, bu tur tutanağa yazılmadan ÖNCE alınır.
+    history = history_contents(state, suspect_id)
+
+    # [1] niyet ve atıf
+    _intent(llm, state, suspect_id, message, attached, turn)
+    turn.refs_presented = list(dict.fromkeys(attached + turn.refs_from_intent))
+
+    # [2] durum motoru: kilidi kod açar
+    if turn.refs_presented:
+        turn.new_layers = state.present(suspect_id, turn.refs_presented)
+    turn.unlocked_level = state.suspect_state(suspect_id).unlocked_level
+
+    # [3] NPC
+    contents = history + [user_turn(user_message(state.case, message, turn.refs_presented))]
+    out = _npc(llm, state, suspect_id, contents, turn.refs_presented, turn)
+
+    # [4] yalnız v6: hakem + en fazla BİR yeniden üretim
+    if out is not None and variant_number(state.prompt_variant) >= GUARD_FROM_VARIANT:
+        turn.judge = _guard(llm, state, suspect_id, message, out[0], turn)
+        if turn.judge is not None and needs_regeneration(turn.judge):
+            turn.regenerated = True
+            # Yeniden üretim de geçersizse reddedilmiş cevaba DÖNÜLMEZ: yedek cevap verilir.
+            out = _npc(llm, state, suspect_id, contents, turn.refs_presented, turn,
+                       name="npc_retry", duzeltme=turn.judge)
+
+    if out is None:
+        turn.used_fallback = True
+        turn.reply_text = fallback_reply(state.case.suspect_by_id(suspect_id).name)
+    else:
+        turn.reply_text, turn.reply = out
+        turn.duygu = turn.reply.duygu if turn.reply else None
+
+    # [5] ipuçları: NPC'nin iddiası izinli listeyle kesiştirilir (kural 5)
+    if turn.reply is not None:
+        allowed = set(state.allowed_clues(suspect_id))
+        for cid in dict.fromkeys(turn.reply.paylasilan_ipuclari):
+            if cid in allowed:
+                if state.learn_clue(cid):
+                    turn.clues_learned.append(cid)
+            else:
+                turn.clues_rejected.append(cid)
+
+    state.record(suspect_id, "oyuncu", message, shown=turn.refs_presented)
+    state.record(suspect_id, "supheli", turn.reply_text)
+    _log_turn(llm, turn)
+    return turn

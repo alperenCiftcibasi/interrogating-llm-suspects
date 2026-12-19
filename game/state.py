@@ -19,7 +19,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, PrivateAttr, field_validator
 
-from game.case import Case, parse_ref, player_view, PlayerView, variant_number
+from game.case import Case, describe_ref, parse_ref, player_view, PlayerView, variant_number
 from game.unlock import allowed_clues, highest_unlocked_level, met_layers
 
 
@@ -91,6 +91,14 @@ class GameState(BaseModel):
         """Oyuncunun elindekiler: bulunan kanıtlar + defterdeki ipuçları."""
         return ([f"evidence:{e}" for e in self.found_evidence]
                 + [f"clue:{c}" for c in self.learned_clues])
+
+    def held_items(self) -> list[dict[str, str]]:
+        """Niyet çıkarıcının girdisi: [{ref, name, text}]. Yalnız oyuncunun gördükleri."""
+        items = []
+        for ref in self.held_refs():
+            name, text = describe_ref(self.case, ref)
+            items.append({"ref": ref, "name": name, "text": text})
+        return items
 
     def holds(self, ref: str) -> bool:
         kind, rid = parse_ref(ref)

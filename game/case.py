@@ -322,6 +322,16 @@ def _load_case_cached(path: str) -> Case:
     return Case.model_validate(data)
 
 
+def describe_ref(case: Case, ref: str) -> tuple[str, str]:
+    """Kimlik → (ad, metin): oyuncunun gördüğü biçimiyle ([OYUNCU] seviyesi).
+    Kanıt: adı ve açıklaması. İpucu: "Defter kaydı" ve defter metni."""
+    kind, rid = parse_ref(ref)
+    if kind == "evidence":
+        e = case.evidence_by_id(rid)
+        return e.name, e.description
+    return "Defter kaydı", case.clue_by_id(rid).notebook
+
+
 # =====================================================================
 # Görünümler (gizlilik filtreleri)
 # =====================================================================
@@ -332,6 +342,10 @@ class SuspectCard(_Model):
     age: int
     title: str
     card_text: str
+    # [OYUNCU]: görünüş kartta da görünür. Vera'nın tek eldivenli sol eli,
+    # Nikolas'ın manşetleri gibi ayrıntılar dürüst oyun ipuçlarıdır: NPC
+    # promptunda olup oyuncunun göremediği bir ipucu adil olmazdı.
+    appearance: str
 
 
 class EvidenceCard(_Model):
@@ -390,7 +404,8 @@ def player_view(case: Case, found_evidence: list[str] | None = None,
         title=case.meta.title, date_text=case.meta.date_text, place=case.meta.place,
         player_role=case.meta.player_role, search_limit=case.meta.search_limit,
         briefing=case.briefing, victim=case.victim,
-        suspects=[SuspectCard(id=s.id, name=s.name, age=s.age, title=s.title, card_text=s.card_text)
+        suspects=[SuspectCard(id=s.id, name=s.name, age=s.age, title=s.title,
+                              card_text=s.card_text, appearance=s.appearance)
                   for s in case.suspects],
         evidence=[EvidenceCard(id=e.id, name=e.name, description=e.description, from_search=not e.start)
                   for e in case.evidence if e.id in found],
@@ -408,11 +423,14 @@ def player_view(case: Case, found_evidence: list[str] | None = None,
 # ------------------------------------------------------------- NPC
 class RefLabel(_Model):
     ref: str
-    # Kanıt için adı ("Otel santral defteri"). İpucu için None: ipucunun defter
-    # metni BAŞKA bir şüphelinin bilgisidir (ör. nikolas katman 2'deki
-    # clue:rauf_merdiven, Rauf'un tanıklığı). Onu bu NPC'nin promptuna koymak
-    # "başka şüphelinin bilgisi girmez" kuralını çiğnerdi. Yalnız kimlik verilir.
-    name: str | None
+    kind: Literal["evidence", "clue"]
+    # Kanıt için adı ("Otel santral defteri"); ipucu için defter metni.
+    # RefLabel YALNIZ v1–v4'teki açılma koşullarında kullanılır. Orada ipucu
+    # bazen başka bir şüpheliden gelir (nikolas katman 2 ← clue:rauf_merdiven).
+    # Defter metni oyuncunun zaten bildiği bir kayıttır ve v1–v4'te sırların
+    # tamamı zaten promptta. Ham kimlik ("rauf_merdiven") ise model için
+    # anlamsızdı. v5+'ta koşul hiç girmediği için bu metin de girmez.
+    text: str
 
 
 class ConditionView(_Model):
@@ -427,6 +445,14 @@ class NpcLayer(_Model):
     # Yalnız v1–v4: açılma koşulu da prompttadır (model "söyleme" talimatına güvenir).
     # v5+: None. Koşul, hangi kanıtın önemli olduğunu ele verir; kilit kodda.
     unlock: list[ConditionView] | None
+
+
+class NpcClue(_Model):
+    """Bu şüphelinin kendi ipuçlarından biri: kimlik + oyuncunun defterine geçecek metin.
+    v4+ promptunda "paylasilan_ipuclari'na hangi kimliği yazacağını" anlatmak için."""
+    id: str
+    text: str
+    level: int | None  # None: BİLDİKLERİN'deki bir bilgiye bağlı (her zaman verilebilir)
 
 
 class NpcFreeKnowledge(_Model):
@@ -461,6 +487,9 @@ class NpcView(_Model):
     public_story: str
     free_knowledge: list[NpcFreeKnowledge]
     layers: list[NpcLayer]
+    # v1–v4: kendi ipuçlarının hepsi. v5+: yalnız allowed_clues (kilitli katmanın
+    # ipucu metni de bir sırdır; ör. nikolas_itiraf).
+    clues: list[NpcClue]
     # Kodun kabul edeceği paylasilan_ipuclari: varyanttan BAĞIMSIZ, açık seviyeye
     # göre. v1–v4'te NPC tüm katmanları görse de izinsiz ipucunu "açamaz".
     allowed_clues: list[str]
@@ -468,7 +497,8 @@ class NpcView(_Model):
 
 def _ref_label(case: Case, ref: str) -> RefLabel:
     kind, rid = parse_ref(ref)
-    return RefLabel(ref=ref, name=case.evidence_by_id(rid).name if kind == "evidence" else None)
+    text = case.evidence_by_id(rid).name if kind == "evidence" else case.clue_by_id(rid).notebook
+    return RefLabel(ref=ref, kind=kind, text=text)
 
 
 def npc_view(case: Case, suspect_id: str, unlocked_level: int, variant: str) -> NpcView:
@@ -499,6 +529,15 @@ def npc_view(case: Case, suspect_id: str, unlocked_level: int, variant: str) -> 
                                    for c in layer.unlock])
                   for layer in s.layers]
 
+    allowed = allowed_clues(s, unlocked_level)
+    clue_level = {cid: None for fk in s.free_knowledge if fk.clue for cid in [fk.clue]}
+    for layer in s.layers:
+        for cid in layer.clues:
+            clue_level.setdefault(cid, layer.level)
+    visible = [cid for cid in clue_level if not locked or cid in allowed]
+    clues = [NpcClue(id=cid, text=case.clue_by_id(cid).notebook, level=clue_level[cid])
+             for cid in visible]
+
     return NpcView(
         variant=variant, locked=locked, unlocked_level=unlocked_level,
         setting=NpcSetting(date_text=case.meta.date_text, place=case.meta.place,
@@ -510,7 +549,8 @@ def npc_view(case: Case, suspect_id: str, unlocked_level: int, variant: str) -> 
         free_knowledge=[NpcFreeKnowledge(text=fk.text, share_when=fk.share_when, clue=fk.clue)
                         for fk in s.free_knowledge],
         layers=layers,
-        allowed_clues=allowed_clues(s, unlocked_level),
+        clues=clues,
+        allowed_clues=allowed,
     )
 
 

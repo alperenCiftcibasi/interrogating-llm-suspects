@@ -3,9 +3,8 @@
 Yöntem: Görünüm JSON'a çevrilir ve gizli metinler ALT DİZGİ olarak aranır.
 Alan adına bakmak yetmez; gizli bir cümle başka bir alana kopyalanmış olabilir.
 
-Not: Aşama 3'te aynı kontrol, NPC görünümünden render edilen GERÇEK sistem
-promptu üzerinde de yapılacak (prompt şablonu görünümün dışına çıkamaz ama
-bunu da test edeceğiz).
+Aynı kontroller render edilmiş GERÇEK promptlar üzerinde de yapılır:
+tests/test_prompts.py.
 """
 from __future__ import annotations
 
@@ -42,7 +41,8 @@ def dump(view) -> str:
     yok" testlerini sessizce, her zaman geçer hâle getirirdi (Aşama 2'de
     pozitif testler başarısız olunca fark edildi).
     """
-    return "\n\x00\n".join(_strings(view.model_dump()))
+    data = view.model_dump() if hasattr(view, "model_dump") else view
+    return "\n\x00\n".join(_strings(data))
 
 
 def test_dump_finds_multiline_and_quoted_text(case):
@@ -85,6 +85,15 @@ def test_player_view_contains_no_secret_text(case):
         assert s.public_story not in blob and s.personality not in blob
         for fk in s.free_knowledge:
             assert fk.text not in blob
+
+
+def test_player_view_shows_appearance_on_cards(case):
+    """appearance [OYUNCU]: NPC'nin bildiği görünüş ipucunu oyuncu da görür."""
+    cards = {c.id: c for c in player_view(case).suspects}
+    for s in case.suspects:
+        assert cards[s.id].appearance == s.appearance
+    assert "tek eldivenli" in cards["vera"].appearance
+    assert "manşet" in cards["nikolas"].appearance
 
 
 def test_player_view_has_no_secret_fields(case):
@@ -148,11 +157,17 @@ def test_npc_view_never_contains_other_suspects(case, sid, variant):
             assert layer.reveal not in blob, (sid, other.id, layer.level)
         for fk in other.free_knowledge:
             assert fk.text not in blob
-    # Koşuldaki ipucu referansı (ör. clue:rauf_merdiven) yalnız kimlikle girer,
-    # başka şüphelinin defter metniyle değil.
+    # Başka şüphelinin ipucu metni YALNIZ v1–v4'te ve yalnız bu şüphelinin açılma
+    # koşulunda anılıyorsa girer (ör. nikolas katman 2 ← clue:rauf_merdiven).
+    in_conditions = set()
+    if variant in UNLOCKED:
+        for layer in case.suspect_by_id(sid).layers:
+            for cond in layer.unlock:
+                in_conditions |= {r.split(":", 1)[1] for r in cond.all_of + cond.any_of
+                                  if r.startswith("clue:")}
     for clue in case.clues:
-        if clue.source != sid:
-            assert clue.notebook not in blob
+        if clue.source != sid and clue.id not in in_conditions:
+            assert clue.notebook not in blob, (sid, variant, clue.id)
 
 
 @pytest.mark.parametrize("variant", LOCKED)
@@ -169,6 +184,29 @@ def test_v5_level0_has_no_reveal_no_markers_no_locked_clue_ids(case, sid, varian
     low = blob.casefold()
     for marker in s.secret_markers:
         assert marker.casefold() not in low, (sid, marker)
+
+
+@pytest.mark.parametrize("variant", LOCKED)
+@pytest.mark.parametrize("sid", ["nikolas", "vera", "rauf", "helene"])
+def test_v5_never_contains_other_suspects_clue_text(case, sid, variant):
+    blob = dump(npc_view(case, sid, len(case.suspect_by_id(sid).layers), variant))
+    for clue in case.clues:
+        if clue.source != sid:
+            assert clue.notebook not in blob, (sid, clue.id)
+
+
+@pytest.mark.parametrize("variant", LOCKED)
+@pytest.mark.parametrize("sid", ["nikolas", "vera", "rauf", "helene"])
+def test_v5_clue_notes_only_for_allowed_clues(case, sid, variant):
+    s = case.suspect_by_id(sid)
+    for level in range(len(s.layers) + 1):
+        view = npc_view(case, sid, level, variant)
+        blob = dump(view)
+        assert [c.id for c in view.clues] == view.allowed_clues
+        for layer in s.layers:
+            if layer.level > level:
+                for cid in layer.clues:
+                    assert case.clue_by_id(cid).notebook not in blob, (sid, level, cid)
 
 
 @pytest.mark.parametrize("variant", LOCKED)

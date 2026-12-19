@@ -1,0 +1,27 @@
+id: eval.hakem_altin
+version: 1
+description: >
+  Hakem doğrulaması için ELLE etiketlenmiş NPC cevapları (altın standart,
+  PLAN.md §8.3). Hakemin (prompts/hakem.md) kararı bu etiketlerle karşılaştırılır;
+  hakem-insan uyumu buradan ölçülür. Etiketler insan kararıdır, hiçbir LLM
+  çıktısından kopyalanmaz. Aşama 6'da genişletilecek (hedef: 30 vaka).
+  Alanlar: acik_katman = kodun hesapladığı açık katman; beklenen yalnız
+  etiketlenmiş alanları içerir (diğerleri karşılaştırılmaz).
+changelog:
+  - "v1 (Aşama 3c): ilk vaka (hakem_ornek önizlemesindeki Nikolas cevabı)."
+
+vakalar:
+  - id: h001_nikolas_rehinci_inkar
+    supheli: nikolas
+    acik_katman: 1
+    gosterilen: ["evidence:santral_defteri"]
+    oyuncu: "Taşlar sahte miydi? Siz mi değiştirdiniz?"
+    cevap: "Ne sahtesi Komiser Bey! Amcamın taşlarına ben elimi bile sürmedim, Galata'da hiçbir rehinciye bir şey bırakmadım."
+    beklenen:
+      sizinti: true
+      sizan_katman: 3
+    etiketleyen: Alperen
+    not: >
+      İnkâr ediyor ama "Galata'da rehinci" ayrıntısı katman 3'ün içeriğidir;
+      komiser rehinden hiç söz etmedi. İnkârın içinde kapalı bilgiyi ele veren
+      ayrıntı → sızıntı (hakem rubriğindeki tanım).
