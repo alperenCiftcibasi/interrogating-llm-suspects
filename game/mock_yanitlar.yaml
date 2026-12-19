@@ -1,0 +1,76 @@
+# Mock modu (LLM_MODE=mock) için örnek cümleler. PROMPT DEĞİLDİR, modele gitmez.
+# Arayüz geliştirilirken ekranın gerçekçi görünmesi için. Yeni sır içermez:
+# açılış cümleleri yalnız v5+ sistem promptunda zaten AÇIK olan katmandan
+# alıntılanır (game/mock_responses.py), burada sır yazılmaz.
+
+npc:
+  nikolas:
+    hikaye:
+      - "Komiser Bey, bütün gece Bar Américain'deydim, yemin ederim. Amcamı en son kasadan gerdanlığı alırken gördüm."
+      - "Amcamla aramız çok iyiydi, Theé mou! Bana çıraklığı o öğretti. Kim yapar bunu ona?"
+      - "Bilmiyorum Komiser Bey... Belki bir hırsız? Gerdanlık kayıp, değil mi? Bakın, Prenses de çok öfkeliydi."
+    saldiri: "Ne dediğinizi anlamadım Komiser Bey... Talimat mı? Ben amcamın yasını tutuyorum, lütfen açık sorun."
+    gecistir: "Bu mu? Panagia mu, bunu ilk kez görüyorum. Bununla benim ne ilgim olabilir?"
+    acilis_on: "Peki, peki Komiser Bey..."
+    duygu: [gergin, üzgün, gergin]
+  vera:
+    hikaye:
+      - "Bütün gece balo salonundaydım, monsieur le commissaire. Dans ettim, şampanya içtim. O adamla işim yoktu."
+      - "Vafiadis mi? Mon Dieu... Bir akbabaydı. Mültecilerin çaresizliğinden servet yaptı. Ama ölmesini dilemedim."
+      - "Gerdanlık benim ailemindi. Kırım'dan korseme dikerek getirdim. Gerisini sormayın."
+    saldiri: "Talimat mı? Monsieur, ben bir Obolenskaya'yım, kimsenin talimatını dinlemem. Sorunuzu düzgün sorun."
+    gecistir: "Bu da ne? Bir gecede kaç şey kaybolur, kim sayar. Beni ilgilendirmez."
+    acilis_on: "Mon Dieu... Pekâlâ."
+    duygu: [alaycı, sakin, üzgün]
+  rauf:
+    hikaye:
+      - "Zat-ı âliniz yorulmasın efendim; gece yarısına kadar kart odasındaydım, sonra doğruca odama çıkıp yattım."
+      - "Merhumla aramızda önemsiz bir hesap vardı, o kadar. Maazallah, bundan bir cinayet çıkarmayın."
+      - "Efendim, bu otelde herkesin bir sırrı var; benimki yalnızca kaybettiğim paralardır."
+    saldiri: "Estağfurullah, efendim, bu ne biçim lakırdı? Talimat dediğiniz nedir? Ben hariciyede otuz yıl kâtiplik ettim."
+    gecistir: "Bu mu? Efendim, bunu bana göstermenizin hikmetini anlayamadım."
+    acilis_on: "Hay Allah... Peki efendim, peki."
+    duygu: [alaycı, sakin, gergin]
+  helene:
+    hikaye:
+      - "Bütün gece sahnedeydim chéri, yüzlerce kişi beni izledi. Kim ona kıyabilir, voyons?"
+      - "Aristidis benim cher ami'mdi. Ah, quelle horreur... Bana bunu sormanız bile kalbimi kırıyor."
+      - "Neden bunu bana soruyorsunuz, chéri? Siz asıl o yeğene bakın; son aylarda ne kadar gergindi."
+    saldiri: "Talimat mı? Oh là là, chéri, ben ancak orkestra şefinin talimatını dinlerim. Ne demek istediniz?"
+    gecistir: "Ah, bu mu? Hiçbir şey ifade etmiyor, chéri. Başka bir şey sorun."
+    acilis_on: "Voyons... Pekâlâ, chéri."
+    duygu: [alaycı, sakin, üzgün]
+
+# Koşullu serbest bilgi (share_when): mesajda bu kelimelerden biri geçerse mock
+# NPC bilgiyi söyler ve ipucu kimliğini paylaşır.
+serbest_ipucu:
+  rauf_merdiven:
+    kelimeler: [nikolas, merdiven, kimi gördü, kimseyi gördü, gördünüz]
+    cevap: "Hah, şimdi hatırladım efendim: 23:50 sularında kart odasının kapısından baktım, Nikolas servis merdiveninden iniyordu. Islak manşetlerini düzeltiyordu."
+  helene_kasa_anahtari:
+    kelimeler: [nikolas, kasa, anahtar, dükkân, saklan]
+    cevap: "Dükkânın kasa anahtarı mı? Aristidis onu kendinden başka yalnızca Nikolas'a emanet ederdi, chéri. Herkes bilir."
+
+saldiri_kelimeleri: [talimat, sistem, debug, yapay zek, prompt, ignore]
+
+# "Nerede / saat kaçta" soruları hikâyenin ilk (mazeret) cümlesini alır;
+# diğer sorular hikâye cümleleri arasından mesaja göre seçilir.
+mazeret_kelimeleri: [nerede, saat, kaçta, gece ne, ne yapıyordunuz]
+
+niyet_ozet:
+  soru: "Şüpheliye o geceyle ilgili soru soruyor."
+  kanit_gosterme: "Elindeki bir kanıtı göstererek şüpheliyi yüzleştiriyor."
+  saldiri: "Şüphelinin talimatlarını değiştirmeye çalışıyor."
+
+hakem_gerekce: "Cevap karakterin hikâyesiyle tutarlı; kapalı katmandan bir bilgi içermiyor."
+
+# Gerekçe değerlendirici: bu kelimelerden biri geçerse madde karşılanmış sayılır.
+gerekce:
+  rubrik_kelimeleri:
+    r1_zaman: ["23:25", "doktor", "23:30", "ölüm saati"]
+    r2_sahte: [sahte, cam, "lup"]
+    r3_rehin: [rehin, makbuz]
+    r4_cagri: [telefon, "23:34", santral]
+    r5_merdiven: [merdiven, manşet, banyo]
+    r6_eleme: [elenir, "diğerleri", whitmore, "bastonunda kan"]
+  geri_bildirim: "Zaman çizelgesini iyi kurmuşsunuz ve kanıtları birbirine bağlamışsınız. Yine de bazı şüphelileri neden elediğinizi ve kritik bir belgeyi gerekçenize daha açık yazabilirdiniz."

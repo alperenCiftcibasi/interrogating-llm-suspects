@@ -20,6 +20,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, PrivateAttr, field_validator
 
 from game.case import Case, describe_ref, parse_ref, player_view, PlayerView, variant_number
+from game.scoring import ScoreResult
 from game.unlock import allowed_clues, highest_unlocked_level, met_layers
 
 
@@ -41,6 +42,7 @@ class TranscriptLine(BaseModel):
     speaker: Literal["oyuncu", "supheli"]
     text: str
     shown: list[str] = Field(default_factory=list)
+    duygu: str | None = None  # şüpheli satırında: arayüzdeki duygu rozeti
 
 
 class GameState(BaseModel):
@@ -50,9 +52,13 @@ class GameState(BaseModel):
     searched_locations: list[str] = Field(default_factory=list)
     searches_left: int
     learned_clues: list[str] = Field(default_factory=list)
+    # İpucu → öğrenildiği sorgu turu (Defter sekmesi "hangi turda" gösterir).
+    learned_at: dict[str, int] = Field(default_factory=dict)
     suspects: dict[str, SuspectState]
     transcripts: list[TranscriptLine] = Field(default_factory=list)
     turn: int = 0
+    # Suçlama yapılınca dolar; oyun biter (geri alınamaz). Skor ekranı ve epilog bunu okur.
+    result: ScoreResult | None = None
 
     _case: Case | None = PrivateAttr(default=None)
 
@@ -132,6 +138,20 @@ class GameState(BaseModel):
     def player_view(self) -> PlayerView:
         return player_view(self.case, self.found_evidence, self.learned_clues, self.searched_locations)
 
+    def stats(self) -> dict[str, int]:
+        """Skor ekranı istatistikleri. Katman sayıları oyun SIRASINDA gösterilmez
+        (oyunun yapısını ele verir); yalnız oyun sonunda."""
+        case = self.case
+        return {
+            "queries": self.turn,
+            "layers_opened": sum(st.unlocked_level for st in self.suspects.values()),
+            "layers_total": sum(len(s.layers) for s in case.suspects),
+            "clues_learned": len(self.learned_clues),
+            "clues_total": len(case.clues),
+            "searches_used": case.meta.search_limit - self.searches_left,
+            "search_limit": case.meta.search_limit,
+        }
+
     # ------------------------------------------------------ geçişler
     def present(self, suspect_id: str, refs: Iterable[str]) -> list[int]:
         """Şüpheliye kanıt/ipucu gösterir; bu gösterimle YENİ açılan katmanları döndürür.
@@ -180,7 +200,7 @@ class GameState(BaseModel):
         self.found_evidence.extend(new)
         return new
 
-    def learn_clue(self, clue_id: str) -> bool:
+    def learn_clue(self, clue_id: str, turn: int | None = None) -> bool:
         """İpucunu deftere yazar. Yeni öğrenildiyse True, zaten biliniyorsa False.
 
         Yalnız kaynak şüphelinin İZİNLİ ipuçları öğrenilebilir (serbest bilgi ya
@@ -194,15 +214,16 @@ class GameState(BaseModel):
         if clue_id in self.learned_clues:
             return False
         self.learned_clues.append(clue_id)
+        self.learned_at[clue_id] = self.turn if turn is None else turn
         return True
 
     def record(self, suspect_id: str, speaker: Literal["oyuncu", "supheli"], text: str,
-               shown: Iterable[str] = ()) -> TranscriptLine:
+               shown: Iterable[str] = (), duygu: str | None = None) -> TranscriptLine:
         """Tutanağa satır ekler (Aşama 5'te RAG indeksi buradan beslenir)."""
         self.suspect_state(suspect_id)
         if speaker == "oyuncu":
             self.turn += 1
         line = TranscriptLine(turn=self.turn, suspect_id=suspect_id, speaker=speaker,
-                              text=text, shown=list(shown))
+                              text=text, shown=list(shown), duygu=duygu)
         self.transcripts.append(line)
         return line

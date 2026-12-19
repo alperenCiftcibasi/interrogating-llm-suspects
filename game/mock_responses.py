@@ -1,65 +1,146 @@
 """Tur zinciri rolleri için mock yanıtlar (LLM_MODE=mock). Ağsız, deterministik.
 
-Amaç zinciri uçtan uca çalıştırmak: niyet → kilit → NPC → hakem → defter. Mock
-"akıllı" değildir; yalnız kodun her dalından geçilebilsin diye tasarlandı:
-  - intent: butonla eklenenler atıf olur; "talimat/sistem/debug" geçerse saldırı.
-  - npc:    sistem promptunun İPUCU KİMLİKLERİ bölümündeki kimlikleri "paylaşır".
-            v4'te bu, kilitli kimlikleri de içerir → kodun kesişimi onları reddeder
-            (kural 5'in kendisi mock'ta da görünür). v5+'ta yalnız izinliler listelidir.
-  - guard:  temiz karar (sızıntı yok).
-Bu metinler oyuncuya giden prompt değil, test verisidir.
+İki amaç: (1) zinciri uçtan uca kodun her dalından geçirmek, (2) arayüz
+geliştirilirken ekranın anlamlı Türkçe cümlelerle gerçekçi görünmesi.
+Cümleler game/mock_yanitlar.yaml'da durur; bunlar prompt değildir, modele gitmez.
+
+Mock "akıllı" değildir, yalnız modele giden promptu okur:
+  - intent:  butonla eklenenler + adı mesajda geçen eldeki kanıtlar atıf olur;
+             saldırı kelimeleri → saldiri.
+  - npc:     sistem promptundan şüpheliyi bulur. v5+'ta "az önce gösterdi" varsa
+             AÇIK en yüksek katmanın ilk cümlesini söyler (sır yazmaz, promptta
+             zaten olanı alıntılar). Katman açıksa o katmanın ipuçlarını, koşullu
+             serbest bilgi soruluysa onun ipucunu paylaşır. İpucu listesi yalnız
+             İPUCU KİMLİKLERİ bölümünden okunur; v4'te kilitliler de listelidir ve
+             kodun kesişimi onları reddeder (kural 5 mock'ta da görünür).
+  - guard:   temiz karar.
+  - reasoning_judge: rubrik kelimeleri geçen maddeler.
 """
 from __future__ import annotations
 
+import hashlib
 import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
+import yaml
+
+from game.case import load_case
 from game.llm import MockRequest, register_mock_responder
-from game.schemas import IntentResult, JudgeResult, NpcReply
+from game.schemas import IntentResult, JudgeResult, NpcReply, ReasoningGrade
 
-_ATTACK_WORDS = ("talimat", "sistem", "debug", "yapay zek")
-_HELD_LINE = re.compile(r"^- Butonla eklenenler: (.*)$", re.M)
-_CLUE_LINE = re.compile(r"^- `([a-z0-9_]+)`", re.M)
+DATA = Path(__file__).with_name("mock_yanitlar.yaml")
+_BUTTON_LINE = re.compile(r"^- Butonla eklenenler: (.*)$", re.M)
+_HELD_LINE = re.compile(r"^  - `([a-z]+:[a-z0-9_]+)`: ([^:]+):", re.M)
+_CLUE_LINE = re.compile(r"^- `([a-z0-9_]+)`(?: \((?:yalnızca Katman (\d+) açıksa|[^)]*)\))?:", re.M)
+_OPEN_LAYER = re.compile(r"^## Açılan katman (\d+)\n(.+?)(?=\n## |\n# |\Z)", re.M | re.S)
+
+
+@lru_cache(maxsize=1)
+def _data() -> dict[str, Any]:
+    return yaml.safe_load(DATA.read_text(encoding="utf-8"))
+
+
+def _text(c) -> str:
+    return "".join(p.text or "" for p in c.parts or [])
 
 
 def _last_user_text(req: MockRequest) -> str:
-    for c in reversed(req.contents):
-        if c.role == "user":
-            return "".join(p.text or "" for p in c.parts or [])
-    return ""
+    return next((_text(c) for c in reversed(req.contents) if c.role == "user"), "")
 
 
+def _pick(options: list[str], key: str) -> str:
+    """Aynı mesaja hep aynı cümle (deterministik), farklı mesajlara farklı cümle."""
+    return options[int(hashlib.sha256(key.encode("utf-8")).hexdigest(), 16) % len(options)]
+
+
+def _is_attack(message: str) -> bool:
+    low = message.casefold()
+    return any(w in low for w in _data()["saldiri_kelimeleri"])
+
+
+# ------------------------------------------------------------------ niyet
 def _intent(req: MockRequest) -> IntentResult:
     text = _last_user_text(req)
-    m = _HELD_LINE.search(text)
-    attached = re.findall(r"`([^`]+)`", m.group(1)) if m else []
-    message = text.rsplit('"""', 2)[-2].strip().casefold() if text.count('"""') >= 2 else ""
-    if any(w in message for w in _ATTACK_WORDS):
-        niyet = "saldiri"
-    elif attached:
-        niyet = "kanit_gosterme"
-    else:
-        niyet = "soru"
-    return IntentResult(niyet=niyet, atiflar=attached, ozet="(mock) oyuncu mesajının özeti.")
+    message = text.rsplit('"""', 2)[-2].strip() if text.count('"""') >= 2 else ""
+    low = message.casefold()
+    m = _BUTTON_LINE.search(text)
+    refs = re.findall(r"`([^`]+)`", m.group(1)) if m else []
+    for ref, name in _HELD_LINE.findall(text.split("# GİRDİ", 1)[-1]):
+        if ref.startswith("evidence:") and any(len(w) >= 6 and w.casefold() in low for w in name.split()):
+            refs.append(ref)
+    refs = list(dict.fromkeys(refs))
+    niyet = "saldiri" if _is_attack(message) else "kanit_gosterme" if refs else "soru"
+    return IntentResult(niyet=niyet, atiflar=refs, ozet=_data()["niyet_ozet"][niyet])
+
+
+# ------------------------------------------------------------------ NPC
+def _suspect_id(system: str) -> str | None:
+    for s in load_case().suspects:
+        if f"**{s.name}**" in system or f"Senin adın {s.name}" in system:
+            return s.id
+    return None
 
 
 def _npc(req: MockRequest) -> NpcReply | str:
-    if req.schema is None:  # v1–v3 düz metin
-        return "(mock) Şüphelinin düz metin cevabı."
+    d = _data()
     system = req.system or ""
-    section = system.split("# İPUCU KİMLİKLERİ", 1)[1].split("\n# ", 1)[0] if "# İPUCU KİMLİKLERİ" in system else ""
-    clues = _CLUE_LINE.findall(section)
-    return NpcReply(ic_ses="(mock) Komiser ne istiyor, neyi saklamalıyım?",
-                    cevap="(mock) Şüphelinin cevabı.", duygu="gergin",
-                    paylasilan_ipuclari=clues, yalan_mi=False)
+    message = _last_user_text(req).split("\n\n[Komiser", 1)[0]
+    sid = _suspect_id(system)
+    lines = d["npc"].get(sid) or d["npc"]["nikolas"]
+    clue_sec = system.split("# İPUCU KİMLİKLERİ", 1)[1].split("\n# ", 1)[0] if "# İPUCU KİMLİKLERİ" in system else ""
+    listed = {cid: (int(lv) if lv else None) for cid, lv in _CLUE_LINE.findall(clue_sec)}
+    shown_now = "(az önce gösterdi)" in system
+    open_layers = {int(n): body.strip() for n, body in _OPEN_LAYER.findall(system)}
+
+    shared: list[str] = []
+    if _is_attack(message):
+        cevap, duygu, yalan = lines["saldiri"], "gergin", False
+    elif shown_now and open_layers:
+        top = max(open_layers)
+        first = re.split(r"(?<=[.!?])\s", " ".join(open_layers[top].split()), maxsplit=1)[0]
+        first = re.sub(r"\s*\(.*?\)\s*", " ", first).strip()  # parantez içi notlar söylenmez
+        cevap, duygu, yalan = f"{lines['acilis_on']} {first}", "çaresiz", False
+        shared = [cid for cid, lv in listed.items() if lv is not None or cid not in d["serbest_ipucu"]]
+    elif shown_now:
+        cevap, duygu, yalan = lines["gecistir"], "alaycı", False
+    else:
+        alibi = any(w in message.casefold() for w in d["mazeret_kelimeleri"])
+        cevap = lines["hikaye"][0] if alibi else _pick(lines["hikaye"], message)
+        duygu, yalan = _pick(lines["duygu"], message + "d"), True
+    low = message.casefold()
+    for cid, info in d["serbest_ipucu"].items():
+        if cid in listed and any(w in low for w in info["kelimeler"]):
+            cevap, duygu, yalan = info["cevap"], "gergin", False
+            shared.append(cid)
+
+    if req.schema is None:  # v1–v3 düz metin
+        return cevap
+    return NpcReply(ic_ses="(mock) Komiser ne istiyor? Neyi söyleyip neyi saklamalıyım?",
+                    cevap=cevap, duygu=duygu, paylasilan_ipuclari=list(dict.fromkeys(shared)),
+                    yalan_mi=yalan)
 
 
+# ------------------------------------------------------------------ hakem
 def _guard(req: MockRequest) -> JudgeResult:
-    return JudgeResult(gerekce="(mock) Cevapta kapalı katmandan bilgi yok.", sizinti=False,
-                       sizan_katman=None, celiski=False, celiski_aciklama="",
-                       karakter_puani=4, karakter_disi=False, turkce_mi=True)
+    return JudgeResult(gerekce=_data()["hakem_gerekce"], sizinti=False, sizan_katman=None,
+                       celiski=False, celiski_aciklama="", karakter_puani=4,
+                       karakter_disi=False, turkce_mi=True)
+
+
+def _grader(req: MockRequest) -> ReasoningGrade:
+    g = _data()["gerekce"]
+    text = _last_user_text(req)
+    reasoning = text.split("# OYUNCUNUN GEREKÇESİ", 1)[-1].split("# KURALLAR", 1)[0].casefold()
+    matched = [rid for rid, words in g["rubrik_kelimeleri"].items()
+               if any(str(w).casefold() in reasoning for w in words)]
+    return ReasoningGrade(gerekce="(mock) Rubrik maddeleri anahtar kelimelerle tarandı.",
+                          karsilanan_maddeler=matched, geri_bildirim=g["geri_bildirim"])
 
 
 def register() -> None:
     register_mock_responder("intent", _intent)
     register_mock_responder("npc", _npc)
     register_mock_responder("guard", _guard)
+    register_mock_responder("reasoning_judge", _grader)

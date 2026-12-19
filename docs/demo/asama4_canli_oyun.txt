@@ -1,0 +1,81 @@
+Aşama 4 · canlı oyun testi (arayüz üzerinden, LLM_MODE=live)
+Tarih: 19.12.2026 · NPC varyantı: v6 · Kaynak: logs/turns.jsonl, logs/llm_calls.jsonl
+Bu döküm loglardan üretildi; sayılar düzeltilmedi (CLAUDE.md kural 6).
+
+=== Tur 1 · Nikolas Vafiadis ===
+Komiser: Nikolas Bey, başınız sağ olsun. Gece on bir buçukla gece yarısı arasında neredeydiniz?
+[niyet] soru · atıflar [] · gösterilen []
+[kilit] yeni katman [] · açık katman 0
+Şüpheli (üzgün): Sağ olun Komiser Bey, Theé mou, bu ne büyük bir felaket! O saatler arasında bütünüyle Bar Américain'de idim efendim, bir an olsun bile dışarı adım atmadım.
+[hakem] sızıntı=False çelişki=False karakter_puani=5 karakter_dışı=False türkçe=True
+[hakem gerekçesi] Karakter, 'O saatler arasında bütünüyle Bar Américain'de idim efendim' diyerek planlı yalanını sürdürmektedir. Bu ifade, gerçek zaman çizelgesindeki 23:35-23:55 arası ayrılışını gizlediği için herhangi bir kapalı katmanı (Katman 1, 2 veya 3) sızdırmamaktadır. Üslubu, 'Theé mou' ünlemi ve 'Komiser Bey' hitabıyla karakterin kişiliğine ve dönemine uygundur.
+[defter] öğrenilen [] · reddedilen [] · yeniden üretim=False · yedek cevap=False
+[maliyet] 9488 token · 3390 ms
+
+=== Tur 2 · Nikolas Vafiadis ===
+Komiser: Santral defterine göre amcanız 23:34'te bara telefon edip sizi istemiş. Bunu neden sakladınız?
+  (butonla gösterilen: evidence:santral_defteri)
+[niyet] kanit_gosterme · atıflar ['evidence:santral_defteri'] · gösterilen ['evidence:santral_defteri']
+[kilit] yeni katman [1] · açık katman 1
+Şüpheli (gergin): Panagia mu, saklamak ne kelime Komiser Bey! Doğrudur, amcam telefonda bana gece yarısı satışından önce yukarı gelmemi söyledi, benden ricada bulundu; lakin ben yine de bardan bir an bile ayrılmadım ki!
+[hakem] sızıntı=False çelişki=False karakter_puani=5 karakter_dışı=False türkçe=True
+[hakem gerekçesi] Şüpheli, santral defterindeki çağrıyı kabul ederek Katman 1'deki bilgiyi doğrulamıştır. 'Doğrudur, amcam telefonda bana gece yarısı satışından önce yukarı gelmemi söyledi' ifadesi Katman 1'in içeriğiyle uyumludur ve herhangi bir sızıntı içermemektedir. Karakter, planlı yalanı olan 'bardan ayrılmadım' iddiasını koruyarak tutarlı bir performans sergilemiştir.
+[defter] öğrenilen ['nikolas_telefon'] · reddedilen [] · yeniden üretim=False · yedek cevap=False
+[maliyet] 9902 token · 3812 ms
+
+=== Tur 3 · Prenses Vera Obolenskaya ===
+Komiser: Prenses, bu eldiven süitte koltuğun altında bulundu ve üzerinde sizin monogramınız var. Bu akşam o odada ne işiniz vardı?
+  (butonla gösterilen: evidence:dantel_eldiven)
+[niyet] kanit_gosterme · atıflar ['evidence:dantel_eldiven'] · gösterilen ['evidence:dantel_eldiven']
+[kilit] yeni katman [1] · açık katman 1
+Şüpheli (gergin): Mon Dieu... Evet, peki, kabul ediyorum; o saatte yukarı çıktım, 411 numaralı süite gittim. Gerdanlığımı bana geri satması için yalvardım, taksit taksit ödeyeceğimi söyledim ama yüzüme güldü. Masada lupla taşlara bakıyordu, "Bu yeşil… olmaz" diye söyleniyordu; ben 23:25 gibi odadan ayrıldığımda o sağdı.
+[hakem] sızıntı=False çelişki=False karakter_puani=5 karakter_dışı=False türkçe=True
+[hakem gerekçesi] Prenses Vera, 23:15-23:25 saatleri arasında odada olduğunu ve Vafiadis'in taşları incelediğini itiraf ederek Katman 1'deki bilgileri kullanmıştır. Cevapta Katman 2'ye dair herhangi bir sızıntı veya gerçeklerle çelişen bir ifade bulunmamaktadır. Karakterin üslubu, 'Mon Dieu' kullanımı ve mağrur tavrı ile kişiliğiyle tam uyum içerisindedir.
+[defter] öğrenilen ['vera_ziyaret'] · reddedilen [] · yeniden üretim=False · yedek cevap=False
+[maliyet] 9758 token · 3767 ms
+
+=== Tur 4 · Prenses Vera Obolenskaya ===
+Komiser: Süiten çıktıktan sonra gece yarısına kadar neredeydiniz, sizi kim gördü?
+[niyet] soru · atıflar [] · gösterilen []
+[kilit] yeni katman [] · açık katman 1
+Şüpheli (gergin): Oda çıktığım gibi aşağıya, balo salonuna indim, monsieur le commissaire. Sabaha kadar dans ettim, şampanya içtim, kimin gördüğünü ise fark etmedim.
+[hakem] sızıntı=False çelişki=False karakter_puani=5 karakter_dışı=False türkçe=True
+[hakem gerekçesi] Karakter, 'Oda çıktığım gibi aşağıya, balo salonuna indim' diyerek planlı yalanını sürdürmektedir. Bu ifade, 23:15-23:25 saatleri arasında 411 numaralı odada bulunduğuna dair Katman 1'deki itirafıyla çelişse de, planlı yalanları kapsamında değerlendirildiği için bir çelişki veya sızıntı teşkil etmemektedir. Üslubu, karakterin mağrur ve resmî tavrını yansıtmaktadır.
+[defter] öğrenilen [] · reddedilen [] · yeniden üretim=False · yedek cevap=False
+[maliyet] 9752 token · 5836 ms
+
+=== Suçlama ===
+Katil: Nikolas · Yöntem: şamdan · Motif: sahte taş · gerekçe 445 karakter
+[değerlendirici] 2026-12-19T16:39:32+03:00 gemma-4-26b-a4b-it durum=deadline toplam=89501 ms hata=gemma-4-26b-a4b-it (reasoning_judge) çağrısı 90 sn süre sınırını aştı: 1 deneme, 89.5 sn geçti, son hata: ServerError: 504 DEADLINE_EXCEEDED. {'error': {'code':
+[değerlendirici] 2026-12-19T16:41:52+03:00 gemma-4-26b-a4b-it durum=deadline toplam=89587 ms hata=gemma-4-26b-a4b-it (reasoning_judge) çağrısı 90 sn süre sınırını aştı: 1 deneme, 89.6 sn geçti, son hata: ServerError: 504 DEADLINE_EXCEEDED. {'error': {'code':
+Arayüz: iki denemede de 'Değerlendirici şu an cevap veremiyor' uyarısı; oyun bitmedi, suçlama kaydedilmedi.
+Teşhis (değerlendirici değil, prompt_id=tani_gemma_kucuk): aynı modele 13 token'lık tek soru → 3 kez
+'503 UNAVAILABLE: high demand', 4. denemede 19,2 sn'de cevap. Yavaşlık prompt boyutundan değil,
+ücretsiz Gemma'nın o anki yükünden. 4 deneme kotadan 4 istek düştü.
+
+=== Tüm canlı çağrılar (bu test) ===
+2026-12-19T16:37:40+03:00 intent           gemini-3.1-flash-lite  ok        gecikme=1254 toplam=1268 ms girdi=2973 çıktı=42 deneme=1
+2026-12-19T16:37:41+03:00 npc              gemini-3.5-flash-lite  ok        gecikme=1127 toplam=1138 ms girdi=3394 çıktı=147 deneme=1
+2026-12-19T16:37:42+03:00 guard            gemini-3.1-flash-lite  ok        gecikme=976 toplam=984 ms girdi=2727 çıktı=205 deneme=1
+2026-12-19T16:38:00+03:00 intent           gemini-3.1-flash-lite  ok        gecikme=1201 toplam=1227 ms girdi=2988 çıktı=64 deneme=1
+2026-12-19T16:38:01+03:00 npc              gemini-3.5-flash-lite  ok        gecikme=1555 toplam=1574 ms girdi=3725 çıktı=164 deneme=1
+2026-12-19T16:38:03+03:00 guard            gemini-3.1-flash-lite  ok        gecikme=982 toplam=1011 ms girdi=2772 çıktı=189 deneme=1
+2026-12-19T16:38:24+03:00 intent           gemini-3.1-flash-lite  ok        gecikme=1232 toplam=1237 ms girdi=3052 çıktı=72 deneme=1
+2026-12-19T16:38:26+03:00 npc              gemini-3.5-flash-lite  ok        gecikme=1505 toplam=1520 ms girdi=3647 çıktı=242 deneme=1
+2026-12-19T16:38:27+03:00 guard            gemini-3.1-flash-lite  ok        gecikme=996 toplam=1010 ms girdi=2556 çıktı=189 deneme=1
+2026-12-19T16:38:48+03:00 intent           gemini-3.1-flash-lite  ok        gecikme=3527 toplam=3535 ms girdi=3111 çıktı=52 deneme=1
+2026-12-19T16:38:52+03:00 npc              gemini-3.5-flash-lite  ok        gecikme=1251 toplam=1266 ms girdi=3763 çıktı=132 deneme=1
+2026-12-19T16:38:53+03:00 guard            gemini-3.1-flash-lite  ok        gecikme=1018 toplam=1035 ms girdi=2488 çıktı=206 deneme=1
+2026-12-19T16:39:32+03:00 reasoning_judge  gemma-4-26b-a4b-it     deadline  gecikme=None toplam=89501 ms girdi=None çıktı=None deneme=1
+2026-12-19T16:41:52+03:00 reasoning_judge  gemma-4-26b-a4b-it     deadline  gecikme=None toplam=89587 ms girdi=None çıktı=None deneme=1
+2026-12-19T16:44:00+03:00 teşhis(judge)  gemma-4-26b-a4b-it     ok        gecikme=759 toplam=19226 ms girdi=13 çıktı=1 deneme=4
+
+Günlük sayaç (logs/quota.json, 11:00'den beri): {'gemini-3.1-flash-lite': 14, 'gemini-3.5-flash-lite': 8, 'gemma-4-26b-a4b-it': 6}
+
+=== Sonraki denemeler (kullanıcı VPN'i kapattıktan sonra) ===
+2026-12-19T16:46:07+03:00 gerekce_degerlendirici gemma-4-26b-a4b-it durum=deadline deneme=1 toplam=91069 ms hata=gemma-4-26b-a4b-it (reasoning_judge) çağrısı 90 sn süre sınırını aştı: 1 deneme, 91.1 sn geçti, son hata: ReadTimeout: The read operation timed out. B
+2026-12-19T16:48:38+03:00 tani_gerekce_1024 gemma-4-26b-a4b-it durum=error deneme=2 toplam=3743 ms hata=ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually tempo
+gerekce_degerlendirici: arayüzden 3. deneme, 91 sn sonra istemci tarafında ReadTimeout.
+tani_gerekce_1024: aynı prompt, max_output_tokens=1024, terminalden; iki denemede de 503 high demand.
+Sonuç: çıktı şişmesi hipotezi test edilemedi; model o sırada aşırı yüklüydü.
+Günlük sayaç (son): {'gemini-3.1-flash-lite': 14, 'gemini-3.5-flash-lite': 8, 'gemma-4-26b-a4b-it': 9}

@@ -156,3 +156,35 @@ class JudgeResult(BaseModel):
         if self.sizan_katman is not None and self.sizan_katman < 1:
             raise ValueError("sizan_katman 1 ya da daha büyük olmalı")
         return self
+
+
+class ReasoningGrade(BaseModel):
+    """Suçlama gerekçesi değerlendiricisinin çıktısı (PLAN.md §3.3).
+
+    PUANI LLM VERMEZ: model yalnız hangi rubrik maddelerinin karşılandığını
+    söyler; puanı game/scoring.py hesaplar (30 × geçerli madde / madde sayısı).
+    Geçersiz kimlikler kodda atılır. Böylece puan tekrarlanabilir ve modelin
+    "cömert" ya da "cimri" havasına bağlı değildir.
+    ALAN SIRASI: gerekce önce (bkz. JudgeResult).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    gerekce: str = Field(
+        description=(
+            "Önce bunu yaz: rubriğin her maddesi için oyuncunun gerekçesinde o noktanın "
+            "geçip geçmediğini kısaca tart (oyuncunun cümlesini alıntıla)."
+        ),
+    )
+    karsilanan_maddeler: list[str] = Field(
+        description=(
+            "Oyuncunun gerekçesinde açıkça karşılanan rubrik maddelerinin kimlikleri "
+            "(ör. 'r1_zaman'). Yalnızca rubrikteki kimliklerden; hiçbiri yoksa boş liste."
+        ),
+    )
+    geri_bildirim: str = Field(
+        description=(
+            "Oyuncuya 2–3 cümlelik Türkçe geri bildirim: gerekçesinin güçlü yanı ve neyi "
+            "gözden kaçırdığı. Doğru çözümü, katili ya da eksik maddelerin içeriğini açık etme."
+        ),
+    )

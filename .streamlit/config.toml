@@ -1,0 +1,14 @@
+# Pera 1924 · Art Deco tema (ayrıntılar ui/theme.css'te)
+[theme]
+base = "dark"
+primaryColor = "#c9a45c"           # altın vurgu
+backgroundColor = "#17130f"        # koyu zemin
+secondaryBackgroundColor = "#221b14"
+textColor = "#efe6d2"              # krem metin
+font = "serif"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

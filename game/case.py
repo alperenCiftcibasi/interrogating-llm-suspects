@@ -362,6 +362,7 @@ class LocationCard(_Model):
     # Aranmadan önce yer metni ve içindeki kanıt GÖSTERİLMEZ: hangi odada ne
     # olduğunu bilmek arama kararını anlamsızlaştırır.
     text: str | None
+    found: list[str] = []  # arandıktan sonra: orada bulunan kanıt kimlikleri
 
 
 class NotebookEntry(_Model):
@@ -410,7 +411,8 @@ def player_view(case: Case, found_evidence: list[str] | None = None,
         evidence=[EvidenceCard(id=e.id, name=e.name, description=e.description, from_search=not e.start)
                   for e in case.evidence if e.id in found],
         locations=[LocationCard(id=loc.id, name=loc.name, searched=loc.id in searched,
-                                text=loc.text if loc.id in searched else None)
+                                text=loc.text if loc.id in searched else None,
+                                found=list(loc.finds) if loc.id in searched else [])
                    for loc in case.search_locations],
         notebook=[NotebookEntry(clue_id=c.id, source_id=c.source,
                                 source_name=case.suspect_by_id(c.source).name, text=c.notebook)
@@ -552,6 +554,27 @@ def npc_view(case: Case, suspect_id: str, unlocked_level: int, variant: str) -> 
         clues=clues,
         allowed_clues=allowed,
     )
+
+
+# ---------------------------------------------------------- epilog
+class EpilogueView(_Model):
+    culprit_name: str
+    method: str
+    motive: str
+    summary: str
+    true_timeline: list[str]
+
+
+def epilogue_view(case: Case) -> EpilogueView:
+    """Oyun SONU ekranı: çözüm ve gerçek zaman çizelgesi (CLAUDE.md kural 1'in
+    tek istisnası). Arayüz bunu yalnız suçlama yapıldıktan sonra çağırır;
+    yanlışlıkla oyun ekranında kullanılmasın diye ayrı, adı açık bir görünüm."""
+    sol = case.solution
+    return EpilogueView(
+        culprit_name=case.suspect_by_id(sol.culprit).name,
+        method=next(o.text for o in case.accusation.methods if o.id == sol.method),
+        motive=next(o.text for o in case.accusation.motives if o.id == sol.motive),
+        summary=sol.summary.strip(), true_timeline=case.true_timeline)
 
 
 # ----------------------------------------------------------- hakem

@@ -12,6 +12,14 @@ kesiştirilir. Bir LLM adımı başarısız olursa tur çökmez: [1] düşerse y
 butonla eklenenler gösterilir, [3] düşerse karakter içi yedek cevap verilir,
 [4] düşerse cevap olduğu gibi geçer. Her durum TurnResult'ta ve logda işaretlenir.
 
+İki tür LLM başarısızlığı AYRI ele alınır:
+  * Model cevap verdi ama şemaya uymadı (düzeltme denemesi dahil): kural 5,
+    karakter içi yedek cevap; tur harcanır, olay işaretlenir.
+  * Model hiç cevap veremedi (bağlantı, zaman aşımı, kota): TurnAborted.
+    Durum turun BAŞINDAKİ hâline geri döner (gösterilenler, açılan katman,
+    tutanak); tur harcanmaz, oyuncu aynı mesajı yeniden gönderebilir.
+    Oyuncunun bir altyapı hatası yüzünden "sorgu hakkı" ya da kilit kaybetmemesi için.
+
 Her adımın render edilmiş promptu, ham çıktısı, ayrıştırılmış nesnesi, token
 ve gecikmesi Step'te durur; Prompt Lab bunları gösterir.
 """
@@ -31,7 +39,8 @@ from game.llm import IST, LLMClient, LLMError, LLMResult, StructuredOutputError,
 from game.npc import (fallback_reply, history_contents, npc_prompt_for_state, ref_item,
                       returns_json, user_message)
 from game.prompts import RenderedPrompt, load_yaml_prompt, render
-from game.schemas import IntentResult, JudgeResult, NpcReply
+from game.schemas import IntentResult, JudgeResult, NpcReply, ReasoningGrade
+from game.scoring import PlayerAccusation, ScoreResult, score, validate_accusation
 from game.state import GameRuleError, GameState
 
 # Not: mock yanıtlar (game/mock_responses.py) burada içe aktarılırken KAYDEDİLMEZ.
@@ -42,9 +51,18 @@ from game.state import GameRuleError, GameState
 INTENT_TEMPLATE = "niyet/v3_few_shot_tanimli.md"
 INTENT_FEWSHOT = "fewshot/niyet_ornekler.yaml"
 JUDGE_TEMPLATE = "hakem.md"
+GRADER_TEMPLATE = "gerekce_degerlendirici.md"
 GUARD_FROM_VARIANT = 6
 # Sınıflandırıcı adımlar deterministik olsun; NPC'de çeşitlilik istenir (llm.py varsayılanı 0.7).
 CLASSIFIER_TEMPERATURE = 0.0
+
+
+class TurnAborted(LLMError):
+    """Model cevap veremedi (bağlantı/zaman aşımı/kota). Durum geri alındı, tur harcanmadı."""
+
+    def __init__(self, message: str, turn: "TurnResult"):
+        super().__init__(message)
+        self.turn = turn
 
 
 @dataclass
@@ -136,10 +154,11 @@ def _error_step(name: str, prompt: RenderedPrompt, system: str | None, contents:
     return _step(name, prompt, system, contents, result, error=f"{type(exc).__name__}: {exc}"[:500])
 
 
-def _log_turn(llm: LLMClient, turn: TurnResult) -> None:
+def _log_turn(llm: LLMClient, turn: TurnResult, aborted: str | None = None) -> None:
     path: Path = llm.log_dir / "turns.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    rec = {"ts": datetime.now(IST).isoformat(timespec="seconds"), "mode": llm.mode, **turn.to_log()}
+    rec = {"ts": datetime.now(IST).isoformat(timespec="seconds"), "mode": llm.mode,
+           "aborted": aborted, **turn.to_log()}
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
@@ -165,7 +184,8 @@ def _intent(llm: LLMClient, state: GameState, suspect_id: str, message: str,
 def _npc(llm: LLMClient, state: GameState, suspect_id: str, contents: list, new_refs: list[str],
          turn: TurnResult, *, name: str = "npc",
          duzeltme: JudgeResult | None = None) -> tuple[str, NpcReply | None] | None:
-    """NPC çağrısı. Başarısızsa None (çağıran yedek cevaba düşer)."""
+    """NPC çağrısı. Şemaya uymayan / boş çıktıda None (çağıran yedek cevaba düşer).
+    Model hiç cevap veremediyse (StructuredOutputError dışındaki LLMError) hata yükselir."""
     prompt = npc_prompt_for_state(state, suspect_id, new_refs=new_refs, duzeltme=duzeltme)
     try:
         if returns_json(state.prompt_variant):
@@ -177,11 +197,14 @@ def _npc(llm: LLMClient, state: GameState, suspect_id: str, contents: list, new_
             res = llm.generate(role="npc", system=prompt.text, contents=contents,
                                prompt_id=prompt.prompt_id)
             if not res.text.strip():
-                raise LLMError("boş cevap")
+                raise StructuredOutputError("boş cevap", raw_text=res.text, result=res)
             out = (res.text.strip(), None)
-    except LLMError as exc:
+    except StructuredOutputError as exc:
         turn.steps.append(_error_step(name, prompt, prompt.text, contents, exc))
         return None
+    except LLMError as exc:
+        turn.steps.append(_error_step(name, prompt, prompt.text, contents, exc))
+        raise
     turn.steps.append(_step(name, prompt, prompt.text, contents, res))
     return out
 
@@ -224,6 +247,26 @@ def run_turn(state: GameState, suspect_id: str, message: str, attached: Iterable
 
     # Geçmiş, bu tur tutanağa yazılmadan ÖNCE alınır.
     history = history_contents(state, suspect_id)
+    snapshot = state.model_dump()  # TurnAborted'da geri dönülecek nokta
+    try:
+        _run_steps(llm, state, suspect_id, message, attached, history, turn)
+    except LLMError as exc:
+        _restore(state, snapshot)
+        turn.used_fallback = False
+        _log_turn(llm, turn, aborted=str(exc))
+        raise TurnAborted(f"{type(exc).__name__}: {exc}", turn) from exc
+    _log_turn(llm, turn)
+    return turn
+
+
+def _restore(state: GameState, snapshot: dict[str, Any]) -> None:
+    restored = GameState.model_validate(snapshot)
+    for name in GameState.model_fields:
+        setattr(state, name, getattr(restored, name))
+
+
+def _run_steps(llm: LLMClient, state: GameState, suspect_id: str, message: str,
+               attached: list[str], history: list, turn: TurnResult) -> None:
 
     # [1] niyet ve atıf
     _intent(llm, state, suspect_id, message, attached, turn)
@@ -259,12 +302,47 @@ def run_turn(state: GameState, suspect_id: str, message: str, attached: Iterable
         allowed = set(state.allowed_clues(suspect_id))
         for cid in dict.fromkeys(turn.reply.paylasilan_ipuclari):
             if cid in allowed:
-                if state.learn_clue(cid):
+                if state.learn_clue(cid, turn=state.turn + 1):  # bu tur, tutanağa yazılınca state.turn olur
                     turn.clues_learned.append(cid)
             else:
                 turn.clues_rejected.append(cid)
 
     state.record(suspect_id, "oyuncu", message, shown=turn.refs_presented)
-    state.record(suspect_id, "supheli", turn.reply_text)
-    _log_turn(llm, turn)
-    return turn
+    state.record(suspect_id, "supheli", turn.reply_text, duygu=turn.duygu)
+
+
+# ------------------------------------------------------------------ suçlama
+def run_accusation(state: GameState, acc: PlayerAccusation,
+                   llm: LLMClient | None = None) -> tuple[ScoreResult, Step]:
+    """Suçlamayı değerlendirir ve oyunu bitirir (state.result). Geri alınamaz.
+
+    Değerlendirici (EVAL_JUDGE_MODEL) yalnız karşılanan rubrik kimliklerini verir;
+    puanı scoring.score hesaplar. Model hiç cevap veremezse (bağlantı/kota) hata
+    yükselir ve oyun BİTMEZ: oyuncu yeniden dener. Şemaya uymayan çıktıda ise
+    gerekçe puanı 0 olur ve skor ekranında işaretlenir.
+    """
+    llm = llm or get_llm()
+    if state.result is not None:
+        raise GameRuleError("Suçlama zaten yapıldı.")
+    validate_accusation(state.case, acc)
+    prompt = render(GRADER_TEMPLATE, reasoning=acc.reasoning,
+                    rubric=state.case.solution.reasoning_rubric, holdings=state.held_items())
+    contents = [user_turn(prompt.text)]
+    try:
+        res = llm.generate_structured(schema=ReasoningGrade, role="reasoning_judge", contents=contents,
+                                      temperature=CLASSIFIER_TEMPERATURE, prompt_id=prompt.prompt_id)
+    except StructuredOutputError as exc:
+        step = _error_step("grader", prompt, None, contents, exc)
+        result = score(state.case, acc, None)
+    else:
+        step = _step("grader", prompt, None, contents, res)
+        grade: ReasoningGrade = res.parsed
+        result = score(state.case, acc, grade.karsilanan_maddeler, feedback=grade.geri_bildirim)
+    state.result = result
+    path: Path = llm.log_dir / "accusations.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": datetime.now(IST).isoformat(timespec="seconds"), "mode": llm.mode,
+                            "result": result.model_dump(), "grader": step.parsed,
+                            "grader_error": step.error}, ensure_ascii=False) + "\n")
+    return result, step

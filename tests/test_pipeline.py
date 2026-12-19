@@ -197,3 +197,46 @@ def test_history_is_sent_before_current_message(case, llm):
     roles = [c.role for c in seen[-1]]
     assert roles == ["user", "model", "user"]
     assert seen[-1][-1].parts[0].text == "İkinci"
+
+
+# ------------------------------------------------------------------ bağlantı hatası → tur geri alınır
+def test_connection_error_rolls_back_turn(case, llm):
+    """NPC modeli hiç cevap veremezse (bağlantı/zaman aşımı/kota) tur harcanmaz:
+    gösterilenler, açılan katman, defter ve tutanak turun başındaki hâline döner.
+    (Niyet ve hakem hataları turu kesmez: niyet buton atıflarına, hakem "denetimsiz
+    geçir"e düşer; bkz. Aşama 3 testleri.)"""
+    failing_role = "npc"
+    from game.llm import LLMError
+    from game.pipeline import TurnAborted
+
+    st = game(case)
+    run_turn(st, "nikolas", "Dün gece neredeydiniz?", llm=llm)
+    before = st.model_dump()
+
+    def boom(req):
+        raise LLMError("bağlantı koptu")
+    L.register_mock_responder(failing_role, boom)
+    with pytest.raises(TurnAborted) as exc:
+        run_turn(st, "nikolas", "Bu kayda ne diyeceksiniz?", ["evidence:santral_defteri"], llm=llm)
+    assert st.model_dump() == before
+    assert st.turn == 1 and st.suspects["nikolas"].unlocked_level == 0 and not st.learned_clues
+    assert exc.value.turn.refs_presented == ["evidence:santral_defteri"]  # tanı için tur bilgisi durur
+    log = [json.loads(x) for x in (llm.log_dir / "turns.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert log[-1]["aborted"] and log[0]["aborted"] is None
+
+
+def test_invalid_npc_json_still_spends_turn_with_fallback(case, llm):
+    """Ayrım: model cevap verdi ama şemaya uymadı → kural 5, yedek cevap; tur harcanır."""
+    L.register_mock_responder("npc", lambda req: '{"cevap": ')
+    st = game(case)
+    turn = run_turn(st, "nikolas", "Neredeydiniz?", llm=llm)
+    assert turn.used_fallback and st.turn == 1
+
+
+def test_transcript_keeps_emotion_and_clue_turn(case, llm):
+    st = game(case)
+    run_turn(st, "nikolas", "Merhaba.", llm=llm)
+    run_turn(st, "nikolas", "Bu kayda ne diyeceksiniz?", ["evidence:santral_defteri"], llm=llm)
+    assert st.learned_at == {"nikolas_telefon": 2}
+    sup = [ln for ln in st.transcripts if ln.speaker == "supheli"]
+    assert all(ln.duygu for ln in sup)
