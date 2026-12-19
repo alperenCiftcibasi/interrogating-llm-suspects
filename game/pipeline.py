@@ -312,37 +312,90 @@ def _run_steps(llm: LLMClient, state: GameState, suspect_id: str, message: str,
 
 
 # ------------------------------------------------------------------ suçlama
-def run_accusation(state: GameState, acc: PlayerAccusation,
-                   llm: LLMClient | None = None) -> tuple[ScoreResult, Step]:
-    """Suçlamayı değerlendirir ve oyunu bitirir (state.result). Geri alınamaz.
+# Oyun içi değerlendirici rolleri, deneme sırasıyla (Aşama 4.1). Oyuncu ekranda
+# beklediği için ikisi de Flash-Lite ve oyun süre sınırında (30 sn). Gemma oyun
+# içinde YOK: ücretsiz Gemma 19.12.2026 canlı testinde 503 ve 90 sn zaman aşımı
+# verdi (docs/demo/asama4_canli_oyun.txt). Gemma yalnız toplu eval hakemi.
+GRADER_ROLES = ("reasoning_judge", "reasoning_judge_fallback")
 
-    Değerlendirici (EVAL_JUDGE_MODEL) yalnız karşılanan rubrik kimliklerini verir;
-    puanı scoring.score hesaplar. Model hiç cevap veremezse (bağlantı/kota) hata
-    yükselir ve oyun BİTMEZ: oyuncu yeniden dener. Şemaya uymayan çıktıda ise
-    gerekçe puanı 0 olur ve skor ekranında işaretlenir.
+
+def grader_prompt(state: GameState, acc: PlayerAccusation) -> RenderedPrompt:
+    """Değerlendirici promptu. Oyun, önizleme ve eval (altın vaka) AYNI fonksiyonu kullanır."""
+    case = state.case
+    return render(GRADER_TEMPLATE, reasoning=acc.reasoning, rubric=case.solution.reasoning_rubric,
+                  holdings=state.held_items(),
+                  accused=case.suspect_by_id(acc.culprit).name,
+                  method=next(o.text for o in case.accusation.methods if o.id == acc.method),
+                  motive=next(o.text for o in case.accusation.motives if o.id == acc.motive),
+                  true_culprit=case.suspect_by_id(case.solution.culprit).name)
+
+
+def _grade(state: GameState, acc: PlayerAccusation, llm: LLMClient
+           ) -> tuple[ReasoningGrade | None, str | None, list[Step]]:
+    """(not, notlayan model, adımlar). Birincil rol başarısızsa (bağlantı, süre,
+    kota ya da düzeltmeden sonra da geçersiz JSON) yedek role geçer. İkisi de
+    başarısızsa not None döner: çağıran puanı 0 YAPMAZ, "bekliyor" işaretler."""
+    prompt = grader_prompt(state, acc)
+    contents = [user_turn(prompt.text)]
+    steps: list[Step] = []
+    for role in GRADER_ROLES:
+        try:
+            res = llm.generate_structured(schema=ReasoningGrade, role=role, contents=contents,
+                                          temperature=CLASSIFIER_TEMPERATURE, prompt_id=prompt.prompt_id)
+        except LLMError as exc:  # StructuredOutputError dahil: sıradaki role geç
+            steps.append(_error_step(f"grader:{role}", prompt, None, contents, exc))
+            continue
+        steps.append(_step(f"grader:{role}", prompt, None, contents, res))
+        return res.parsed, res.model, steps
+    return None, None, steps
+
+
+def _log_accusation(llm: LLMClient, result: ScoreResult, steps: list[Step], event: str) -> None:
+    path: Path = llm.log_dir / "accusations.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": datetime.now(IST).isoformat(timespec="seconds"), "mode": llm.mode,
+                            "event": event, "result": result.model_dump(),
+                            "grader_steps": [{"name": s.name, "model": s.model, "parsed": s.parsed,
+                                              "error": s.error, "total_ms": s.total_ms} for s in steps]},
+                           ensure_ascii=False) + "\n")
+
+
+def run_accusation(state: GameState, acc: PlayerAccusation,
+                   llm: LLMClient | None = None) -> tuple[ScoreResult, list[Step]]:
+    """Suçlamayı kaydeder ve oyunu bitirir (state.result). Geri alınamaz.
+
+    Değerlendirici yalnız karşılanan rubrik kimliklerini verir; puanı
+    scoring.score hesaplar. Değerlendirme hiç alınamazsa (iki model de başarısız)
+    suçlama YİNE kaydedilir ama gerekçe puanı "bekliyor" olur (0 sayılmaz):
+    skor ekranındaki "Yeniden değerlendir" regrade()'i çağırır. Oyuncu seçimlerini
+    zaten "geri alınamaz" diye onayladı; formu yeniden doldurtmanın anlamı yok.
     """
     llm = llm or get_llm()
     if state.result is not None:
         raise GameRuleError("Suçlama zaten yapıldı.")
     validate_accusation(state.case, acc)
-    prompt = render(GRADER_TEMPLATE, reasoning=acc.reasoning,
-                    rubric=state.case.solution.reasoning_rubric, holdings=state.held_items())
-    contents = [user_turn(prompt.text)]
-    try:
-        res = llm.generate_structured(schema=ReasoningGrade, role="reasoning_judge", contents=contents,
-                                      temperature=CLASSIFIER_TEMPERATURE, prompt_id=prompt.prompt_id)
-    except StructuredOutputError as exc:
-        step = _error_step("grader", prompt, None, contents, exc)
-        result = score(state.case, acc, None)
-    else:
-        step = _step("grader", prompt, None, contents, res)
-        grade: ReasoningGrade = res.parsed
-        result = score(state.case, acc, grade.karsilanan_maddeler, feedback=grade.geri_bildirim)
-    state.result = result
-    path: Path = llm.log_dir / "accusations.jsonl"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"ts": datetime.now(IST).isoformat(timespec="seconds"), "mode": llm.mode,
-                            "result": result.model_dump(), "grader": step.parsed,
-                            "grader_error": step.error}, ensure_ascii=False) + "\n")
-    return result, step
+    grade, model, steps = _grade(state, acc, llm)
+    state.result = _result(state, acc, grade, model)
+    _log_accusation(llm, state.result, steps, "accusation")
+    return state.result, steps
+
+
+def regrade(state: GameState, llm: LLMClient | None = None) -> tuple[ScoreResult, list[Step]]:
+    """Bekleyen gerekçe değerlendirmesini yeniden dener (yalnız grade_pending iken)."""
+    llm = llm or get_llm()
+    if state.result is None or not state.result.grade_pending:
+        raise GameRuleError("Yeniden değerlendirilecek bir gerekçe yok.")
+    acc = state.result.accusation
+    grade, model, steps = _grade(state, acc, llm)
+    state.result = _result(state, acc, grade, model)
+    _log_accusation(llm, state.result, steps, "regrade")
+    return state.result, steps
+
+
+def _result(state: GameState, acc: PlayerAccusation, grade: ReasoningGrade | None,
+            model: str | None) -> ScoreResult:
+    if grade is None:
+        return score(state.case, acc, None)
+    return score(state.case, acc, grade.karsilanan_maddeler, feedback=grade.geri_bildirim,
+                 grader_model=model)

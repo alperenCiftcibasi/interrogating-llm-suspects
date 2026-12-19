@@ -21,3 +21,6 @@ eval/cache/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Claude Code yerel ayarları (önizleme sunucusu vb.)
+.claude/

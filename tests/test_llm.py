@@ -284,7 +284,72 @@ def test_deadline_defaults_and_env_override(monkeypatch):
     assert L.deadline_for("eval_judge") == 90 and L.deadline_for("compare") == 90
     assert L.deadline_for("bilinmeyen") == 30  # sıkı olan varsayılan
     monkeypatch.setenv("CALL_DEADLINE_EVAL_S", "120")
-    assert L.deadline_for("reasoning_judge") == 120
+    assert L.deadline_for("eval_judge") == 120
+    # Aşama 4.1: oyun içi gerekçe değerlendirici oyuncu beklerken çalışır → oyun sınırı.
+    assert L.deadline_for("reasoning_judge") == 30 and L.deadline_for("reasoning_judge_fallback") == 30
+
+
+# ------------------------------------------------------------------ Aşama 4.1: roller ve çıktı sınırı
+def test_in_game_grader_never_uses_gemma(monkeypatch):
+    for var in ("FAST_MODEL", "NPC_MODEL", "EVAL_JUDGE_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    assert L.model_for("reasoning_judge") == "gemini-3.1-flash-lite"
+    assert L.model_for("reasoning_judge_fallback") == "gemini-3.5-flash-lite"
+    assert L.model_for("eval_judge").startswith("gemma")
+    for role in L.GAME_ROLES:
+        assert not L.model_for(role).startswith("gemma"), role
+
+
+def test_max_output_defaults_and_env(monkeypatch):
+    for var in L.DEFAULT_MAX_OUTPUT:
+        monkeypatch.delenv(var, raising=False)
+    assert (L.max_output_for("intent"), L.max_output_for("npc"), L.max_output_for("guard"),
+            L.max_output_for("reasoning_judge")) == (512, 1024, 1024, 1024)
+    assert L.max_output_for("eval_judge") is None
+    monkeypatch.setenv("MAX_OUTPUT_NPC", "800  # yorum")
+    assert L.max_output_for("npc") == 800
+    monkeypatch.setenv("MAX_OUTPUT_NPC", "çok")
+    with pytest.raises(L.LLMError):
+        L.max_output_for("npc")
+
+
+class RecordingBackend:
+    """Gönderilen config'i kaydeder; istenen finish_reason'la cevap verir."""
+    def __init__(self, texts, finish="STOP"):
+        self.texts, self.finish, self.configs = list(texts), finish, []
+
+    def generate(self, model, contents, config, req):
+        self.configs.append(config)
+        finish = self.finish if len(self.texts) > 1 or self.finish == "MAX_TOKENS_ALWAYS" else "STOP"
+        finish = "MAX_TOKENS" if finish.startswith("MAX_TOKENS") else finish
+        return L._RawResponse(text=self.texts.pop(0), usage=L.Usage(1, 1, 0, 2), function_calls=[],
+                              finish_reason=finish)
+
+
+def test_role_limit_is_sent_only_with_schema(client):
+    client._backend = RecordingBackend(['{"ic_ses": "a", "cevap": "b", "duygu": "sakin", "paylasilan_ipuclari": [], "yalan_mi": false}', "düz"])
+    client.generate(role="intent", contents="x", schema=NpcLike)
+    client.generate(role="intent", contents="x")
+    assert client._backend.configs[0].max_output_tokens == 512
+    assert client._backend.configs[1].max_output_tokens is None
+
+
+def test_truncated_json_counts_as_invalid_then_corrected(client):
+    good = '{"ic_ses": "a", "cevap": "b", "duygu": "sakin", "paylasilan_ipuclari": [], "yalan_mi": false}'
+    # 1. cevap tesadüfen geçerli JSON ama MAX_TOKENS'ta kesilmiş → geçersiz; düzeltme denemesi temiz.
+    client._backend = RecordingBackend([good, good], finish="MAX_TOKENS")
+    res = client.generate_structured(schema=NpcLike, role="npc", contents="x")
+    assert res.parsed is not None and "json_correction" in res.fallbacks
+    rows = [json.loads(x) for x in client.calls_path.read_text(encoding="utf-8").splitlines()]
+    assert rows[0]["status"] == "invalid_output" and rows[0]["finish_reason"] == "MAX_TOKENS"
+    assert rows[0]["max_output_tokens"] == 1024
+
+
+def test_truncated_twice_raises_structured_error(client):
+    good = '{"ic_ses": "a", "cevap": "b", "duygu": "sakin", "paylasilan_ipuclari": [], "yalan_mi": false}'
+    client._backend = RecordingBackend([good, good], finish="MAX_TOKENS_ALWAYS")
+    with pytest.raises(L.StructuredOutputError, match="kesildi"):
+        client.generate_structured(schema=NpcLike, role="npc", contents="x")
 
 
 class SlowFlakyBackend(FlakyBackend):

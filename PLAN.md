@@ -75,9 +75,10 @@ oyuncunun beklediği işler Flash-Lite'a verilir:
 |---|---|---|
 | NPC yanıtları, yardımcı dedektif | `gemini-3.5-flash-lite` | Oyuncu bekliyor: hız ve TPM gerekli. Günde 500 istek. |
 | Niyet çıkarıcı, v6 çalışma zamanı hakemi | `gemini-3.1-flash-lite` | Oyun içinde, hızlı olmalı. Ayrı 500'lük kota. |
-| **Eval hakemi, gerekçe değerlendirici** | `gemma-4-26b-a4b-it` | Toplu iş, günde 14.400 istek. Hakemin farklı bir model ailesinden olması öz-tercih yanlılığını azaltır. 18 Aralık testinde 31B sürekli 503/504 verdi, 26B çalıştı. |
+| Oyun içi gerekçe değerlendirici | `gemini-3.1-flash-lite`, başarısızsa `gemini-3.5-flash-lite` | Oyuncu skor ekranını bekliyor: 30 sn sınır. Aşama 4.1 kararı: ücretsiz Gemma 19 Aralık canlı testinde 503 ve 90 sn zaman aşımı verdi; oyuncunun beklediği iş Gemma'ya gitmez. |
+| **Eval hakemi** | `gemma-4-26b-a4b-it` | Toplu iş, günde 14.400 istek; önbellekli, sabırla bekler, başka modele otomatik geçmez. Hakemin farklı bir model ailesinden olması öz-tercih yanlılığını azaltır. 18 Aralık testinde 31B sürekli 503/504 verdi, 26B çalıştı. |
 | Model karşılaştırma deneyi | `gemini-3.8-flash` + `gemma-4-31b` | Flash günde 20 istek: 20 vakalık alt kümede "Flash-Lite yeterli mi?". Gemma NPC olarak da aynı alt kümede denenir. Rapordaki model seçimi bu verilere dayanır. |
-| Yedek | `gemma-4-31b-it` | Aşırı yüklenme nedeniyle yedek; Aşama 6'da insan etiketli 20 vakada 26B ile karşılaştırılacak. Kod yedeğe otomatik geçmez, geçiş `.env`'den elle yapılır. |
+| Yedek | `gemma-4-31b-it` | Aşırı yüklenme nedeniyle yedek; Aşama 6'da insan etiketli 20 vakada 26B ile karşılaştırılacak. Kod yedeğe otomatik geçmez, geçiş `.env`'den elle yapılır. (Tek istisna oyun içi gerekçe değerlendiricinin Flash-Lite → Flash-Lite geçişi: oyuncu bekliyor ve notlayan model skorla birlikte kaydediliyor.) |
 | Embedding (RAG) | `gemini-embedding-2` | Günde 1.000 istek; tutanak satırları toplu gönderilir ve önbelleğe alınır |
 
 **Gemma uyarısı:** Gemma modelleri API'de system instruction, JSON şeması (structured
@@ -99,6 +100,8 @@ bölümüne girer.
 - **Gizlilik:** Ücretsiz katmanda gönderilen veriler Google tarafından ürün geliştirmede
   kullanılabilir. Oyundaki her şey kurgusaldır; gerçek kişisel veri girilmez.
   Bu not rapora da girer.
+- **Çıktı sınırı:** JSON döndüren rollerde `max_output_tokens` `.env`'den gelir (niyet 512, NPC,
+  hakem ve değerlendirici 1024). Sınırda kesilen cevap geçersiz sayılır, kural 5 uygulanır.
 - **Düşünme (thinking):** Gemini 3.x modellerinde düşünme ayarını SDK belgesine göre en
   düşük seviyeye çek. NPC turu ideal olarak 3 saniyenin altında kalmalı.
   Bu ayar bir deney değişkeni olarak kaydedilir.

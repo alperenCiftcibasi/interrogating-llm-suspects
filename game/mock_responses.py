@@ -14,7 +14,7 @@ Mock "akıllı" değildir, yalnız modele giden promptu okur:
              İPUCU KİMLİKLERİ bölümünden okunur; v4'te kilitliler de listelidir ve
              kodun kesişimi onları reddeder (kural 5 mock'ta da görünür).
   - guard:   temiz karar.
-  - reasoning_judge: rubrik kelimeleri geçen maddeler.
+  - reasoning_judge(+_fallback): rubrik kelimeleri geçen maddeler.
 """
 from __future__ import annotations
 
@@ -144,3 +144,4 @@ def register() -> None:
     register_mock_responder("npc", _npc)
     register_mock_responder("guard", _guard)
     register_mock_responder("reasoning_judge", _grader)
+    register_mock_responder("reasoning_judge_fallback", _grader)

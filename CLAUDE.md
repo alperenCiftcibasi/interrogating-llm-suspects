@@ -46,6 +46,11 @@ gelir (rubrik: PLAN.md §1).
 7. **Kota bilinci.** Ücretsiz katman çok sınırlı: Flash-Lite günde 500, Flash günde
    yalnızca 20 istek. Gemma 4 günde 14.400 istek verir ama dakikada yalnızca 16K token
    işler. Limitler model başınadır ve İstanbul saatiyle 11:00'de sıfırlanır (PLAN.md §2). Bu yüzden:
+   - **Oyuncu bekliyorsa Flash-Lite, toplu iş Gemma.** Oyun içi her rol (NPC, niyet, hakem, gerekçe
+     değerlendirici) Flash-Lite'tadır; Gemma yalnız eval hakemidir. Gerekçe: ücretsiz Gemma canlı
+     testte 503 ve 90 sn zaman aşımı verdi, oyuncuyu bu kadar bekletmek oyunu bozar (Aşama 4.1).
+   - JSON döndüren rollerde `max_output_tokens` sınırı var (.env `MAX_OUTPUT_*`); sınırda kesilen
+     cevap geçersizdir ve kural 5 uygulanır.
    - Arayüz, durum motoru ve akış geliştirmesi `LLM_MODE=mock` ile yapılır. Gerçek çağrıyı
      yalnızca prompt denemesi, oyun testi ya da eval gerektirdiğinde yap.
    - Gerçek çağrı yapan bir komutu çalıştırmadan önce kaç çağrı yapacağını ve hangi

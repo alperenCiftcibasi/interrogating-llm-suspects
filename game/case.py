@@ -563,6 +563,7 @@ class EpilogueView(_Model):
     motive: str
     summary: str
     true_timeline: list[str]
+    rubric: list[RubricItem]  # "Gözden kaçan akıl yürütmeler" için (oyun sonu)
 
 
 def epilogue_view(case: Case) -> EpilogueView:
@@ -574,7 +575,8 @@ def epilogue_view(case: Case) -> EpilogueView:
         culprit_name=case.suspect_by_id(sol.culprit).name,
         method=next(o.text for o in case.accusation.methods if o.id == sol.method),
         motive=next(o.text for o in case.accusation.motives if o.id == sol.motive),
-        summary=sol.summary.strip(), true_timeline=case.true_timeline)
+        summary=sol.summary.strip(), true_timeline=case.true_timeline,
+        rubric=list(sol.reasoning_rubric))
 
 
 # ----------------------------------------------------------- hakem

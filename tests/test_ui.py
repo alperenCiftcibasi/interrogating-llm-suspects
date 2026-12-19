@@ -6,6 +6,7 @@ AppTest gerçek bir tarayıcı açmaz; app.py'yi Streamlit çalışma zamanında
 from __future__ import annotations
 
 import ast
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -99,6 +100,11 @@ def app(tmp_path, monkeypatch):
     L._MOCK_RESPONDERS.update(saved_resp)
 
 
+def app_case():
+    from game.case import load_case
+    return load_case()
+
+
 def _ok(at):
     assert not at.exception, [e.value for e in at.exception]
     return at
@@ -155,6 +161,12 @@ def test_full_mock_game(app):
     page = " ".join(m.value for m in at.markdown)
     assert "Epilog" in page and "Gerçek zaman çizelgesi" in page
     assert "/ 100" in page
+    # Eksik maddeleri KOD gösterir; notlayan model küçük yazıyla görünür.
+    assert "Gözden kaçan akıl yürütmeler" in page
+    for rid in result.missed_rubric:
+        point = next(r.point for r in app_case().solution.reasoning_rubric if r.id == rid)
+        assert escape(point) in page  # kartlar HTML kaçışlı basılır
+    assert any("Notlayan model:" in c.value for c in at.caption)
 
     _ok(_button(at, "Yeni oyun").click().run())
     assert at.session_state["oyun"].turn == 0 and at.session_state["oyun"].result is None
@@ -188,3 +200,38 @@ def test_developer_variant_selector_changes_npc_variant(app):
     _ok(at.button(key="sorgula_helene").click().run())
     _ok(at.chat_input(key="sorgu_girdi").set_value("Gece neredeydiniz?").run())  # v3: düz metin yolu
     assert at.session_state["oyun"].turn == 1
+
+
+def _accuse(at):
+    _ok(_button(at, "Soruşturmayı başlat").click().run())
+    _ok(_button(at, "Suçlama yap").click().run())
+    sel = {s.label: s for s in at.selectbox}
+    sel["Katil"].select("nikolas")
+    sel["Yöntem"].select("samdan")
+    sel["Motif"].select("sahte_tas")
+    at.text_area(key="gerekce").input("Telefondan sonra bardan kayboldu; merdivenden ıslak manşetlerle indi, "
+                                      "rehin makbuzu onun adına.")
+    at.checkbox[-1].check()
+    _ok(at.run())
+    return _ok(_button(at, "Suçlamayı yap").click().run())
+
+
+def test_pending_grade_shows_regrade_button(app, monkeypatch):
+    from game import mock_responses
+    from game.llm import LLMError
+
+    def boom(req):
+        raise LLMError("bağlantı yok (test)")
+    monkeypatch.setattr(mock_responses, "_grader", boom)  # iki rol de bunu kullanır
+    at = _accuse(_ok(app.run()))
+    r = at.session_state["oyun"].result
+    assert r is not None and r.grade_pending and r.total == 70
+    page = " ".join(m.value for m in at.markdown)
+    assert "Gözden kaçan akıl yürütmeler" not in page  # bilinmiyor, gösterilmez
+    assert any("değerlendirilemedi" in w.value for w in at.warning)
+
+    monkeypatch.undo()
+    _ok(_button(at, "Yeniden değerlendir").click().run())
+    r = at.session_state["oyun"].result
+    assert not r.grade_pending and r.reasoning_points > 0
+    assert not any(b.label == "Yeniden değerlendir" for b in at.button)

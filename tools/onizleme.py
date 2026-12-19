@@ -16,6 +16,7 @@ from game.case import judge_view, load_case
 from game.npc import build_npc_prompt, ref_item
 from game.prompts import RenderedPrompt, load_yaml_prompt, render, render_prompt
 from game.state import GameState
+from eval.gold import gold_reasoning_cases, grader_prompt_for_gold
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "onizleme"
 CALIBRATION_TOKENS = 122  # Aşama 1 canlı duman testi, prompt_token_count
@@ -57,26 +58,13 @@ def samples(case) -> list[tuple[str, str, RenderedPrompt]]:
                        shown=[ref_item(case, "evidence:santral_defteri")],
                        player_message="Taşlar sahte miydi? Siz mi değiştirdiniz?", reply=reply)))
 
-    # Gerekçe değerlendirici: iyi bir oyuncu gerekçesi (6 maddenin 5'ini karşılamalı,
-    # diğerlerinin elenmesi eksik). Elde: başlangıç kanıtları + iki arama + üç ipucu.
-    gst = GameState.new(case, "v6")
-    for loc in ("camasirhane", "oda_207"):
-        gst.search(loc)
-    for sid, refs in (("nikolas", ["evidence:santral_defteri"]),):
-        gst.present(sid, refs)
-    for cid in ("nikolas_telefon", "rauf_merdiven", "helene_kasa_anahtari"):
-        gst.learn_clue(cid)
-    good = ("Katil Nikolas. Vera'ya göre Vafiadis 23:25'te sağdı, doktor ölümü 23:30 ile gece yarısı "
-            "arasına koyuyor. Santral defterine göre amcası 23:34'te bara telefon edip Nikolas'ı yukarı "
-            "çağırdı; barmen onun telefondan sonra kaybolduğunu söylüyor. Rauf Bey 23:50'de onu servis "
-            "merdiveninden ıslak manşetlerle inerken görmüş, banyoda da kan yıkama izi var. Çamaşırhanede "
-            "bulunan gerdanlıktaki taşlar cam; odasındaki Ekim tarihli rehin makbuzu N. Vafiadis adına. "
-            "Yani taşları o değiştirmişti ve amcası bunu fark edince şamdanla öldürdü.")
+    # Gerekçe değerlendirici: altın vaka g001 (eval/datasets/gerekce.yaml) tek kaynak.
+    g = gold_reasoning_cases()[0]
     out.append(("gerekce_ornek",
-                "Elde: başlangıç kanıtları + çamaşırhane ve oda 207 aramaları + 3 defter kaydı · "
-                "iyi bir gerekçe (r6_eleme eksik)",
-                render("gerekce_degerlendirici.md", reasoning=good,
-                       rubric=case.solution.reasoning_rubric, holdings=gst.held_items())))
+                f"Altın vaka {g['id']}: elde başlangıç kanıtları + {', '.join(g['aranan_yerler'])} aramaları "
+                f"+ {len(g['ogrenilen_ipuclari'])} defter kaydı · suçlama {g['suclama']} · "
+                f"beklenen {g['beklenen_maddeler']}",
+                grader_prompt_for_gold(case, g)))
     return out
 
 

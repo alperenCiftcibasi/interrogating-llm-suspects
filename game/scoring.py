@@ -54,8 +54,12 @@ class ScoreResult(BaseModel):
     matched_rubric: list[str]           # geçerli, puana sayılan
     rejected_rubric: list[str]          # rubrikte olmayan ya da tekrar eden kimlikler
     rubric_size: int
-    feedback: str | None = None         # değerlendiricinin oyuncuya geri bildirimi
-    grade_failed: bool = False          # değerlendirici geçerli çıktı vermedi → gerekçe 0
+    missed_rubric: list[str] = []       # karşılanmayan maddeler (epilogda KOD gösterir)
+    feedback: str | None = None         # değerlendiricinin oyuncuya geri bildirimi (güçlü yanlar)
+    # Değerlendirme alınamadı: gerekçe puanı 0 SAYILMAZ, "bekliyor" gösterilir ve
+    # "Yeniden değerlendir" sunulur. total bu durumda gerekçesiz ara toplamdır.
+    grade_pending: bool = False
+    grader_model: str | None = None     # notlayan model (skor ekranında küçük yazıyla)
     accusation: PlayerAccusation
 
 
@@ -80,8 +84,8 @@ def reasoning_points(case: Case, claimed: Iterable[str]) -> tuple[int, list[str]
 
 
 def score(case: Case, acc: PlayerAccusation, matched_rubric: Iterable[str] | None,
-          feedback: str | None = None) -> ScoreResult:
-    """matched_rubric None → değerlendirici başarısız oldu (gerekçe puanı 0, işaretlenir)."""
+          feedback: str | None = None, grader_model: str | None = None) -> ScoreResult:
+    """matched_rubric None → değerlendirme alınamadı (grade_pending; gerekçe henüz puanlanmadı)."""
     validate_accusation(case, acc)
     sc, sol = case.accusation.scoring, case.solution
     culprit_ok, method_ok, motive_ok = (acc.culprit == sol.culprit, acc.method == sol.method,
@@ -95,5 +99,7 @@ def score(case: Case, acc: PlayerAccusation, matched_rubric: Iterable[str] | Non
         max_total=sc.culprit + sc.method + sc.motive + sc.reasoning,
         matched_rubric=valid, rejected_rubric=rejected,
         rubric_size=len(sol.reasoning_rubric), feedback=feedback,
-        grade_failed=matched_rubric is None, accusation=acc,
+        missed_rubric=[] if matched_rubric is None else
+        [r.id for r in sol.reasoning_rubric if r.id not in valid],
+        grade_pending=matched_rubric is None, grader_model=grader_model, accusation=acc,
     )

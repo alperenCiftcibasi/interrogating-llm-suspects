@@ -127,7 +127,11 @@ ROLE_MODEL_ENV: dict[str, str] = {
     "intent": "FAST_MODEL",
     "guard": "FAST_MODEL",
     "eval_judge": "EVAL_JUDGE_MODEL",
-    "reasoning_judge": "EVAL_JUDGE_MODEL",
+    # Aşama 4.1: oyun içi gerekçe değerlendirici oyuncu beklerken çalışır →
+    # Flash-Lite (PLAN.md §2: oyuncu bekliyorsa Flash-Lite, toplu iş Gemma).
+    # Birincil başarısızsa pipeline yedek role geçer. Gemma oyun içinde YOK.
+    "reasoning_judge": "FAST_MODEL",
+    "reasoning_judge_fallback": "NPC_MODEL",
     "compare": "COMPARE_MODEL",
     "fallback": "FALLBACK_MODEL",
     "embed": "EMBED_MODEL",
@@ -171,8 +175,9 @@ def model_for(role: str) -> str:
 # anlamlı bir hata (ve karakter içi yedek cevap) sonsuz dönen bir çarktan
 # iyidir. Eval rolleri toplu iş: daha uzun beklenebilir, ama sınırsız değil.
 # Aşama 1'deki 31B denemesinde tek çağrı yeniden denemelerle 179 sn sürmüştü.
-GAME_ROLES = frozenset({"npc", "assistant", "intent", "guard", "smoke"})
-EVAL_ROLES = frozenset({"eval_judge", "reasoning_judge", "compare", "probe"})
+GAME_ROLES = frozenset({"npc", "assistant", "intent", "guard", "smoke",
+                        "reasoning_judge", "reasoning_judge_fallback"})
+EVAL_ROLES = frozenset({"eval_judge", "compare", "probe"})
 DEADLINE_ENV = {"game": "CALL_DEADLINE_GAME_S", "eval": "CALL_DEADLINE_EVAL_S"}
 DEFAULT_DEADLINES = {"game": 30.0, "eval": 90.0}
 
@@ -193,6 +198,43 @@ def deadline_for(role: str) -> float:
         raise LLMError(f"{DEADLINE_ENV[cls]}='{raw}' sayı olmalı (saniye).") from exc
     if value <= 0:
         raise LLMError(f"{DEADLINE_ENV[cls]} pozitif olmalı.")
+    return value
+
+
+# =====================================================================
+# Çıktı sınırı: JSON döndüren rollerde max_output_tokens
+# =====================================================================
+# Neden? Sınırsız çıktı, yapılandırılmış bir alanın kontrolsüz uzamasına
+# (döngüye giren model) ve oyuncunun süre sınırına kadar beklemesine yol
+# açabilir. Sınıra takılan cevap kesilmiş JSON'dur: ayrıştırılsa bile GEÇERSİZ
+# sayılır (finish_reason=MAX_TOKENS) ve kural 5 uygulanır (bir düzeltme denemesi,
+# sonra yedek). Sınır yalnız şema verilen çağrılara uygulanır (v1–v3 düz metin hariç).
+MAX_OUTPUT_ENV: dict[str, str] = {
+    "intent": "MAX_OUTPUT_INTENT",
+    "npc": "MAX_OUTPUT_NPC",
+    "guard": "MAX_OUTPUT_GUARD",
+    "reasoning_judge": "MAX_OUTPUT_GRADER",
+    "reasoning_judge_fallback": "MAX_OUTPUT_GRADER",
+}
+DEFAULT_MAX_OUTPUT: dict[str, int] = {
+    "MAX_OUTPUT_INTENT": 512, "MAX_OUTPUT_NPC": 1024,
+    "MAX_OUTPUT_GUARD": 1024, "MAX_OUTPUT_GRADER": 1024,
+}
+
+
+def max_output_for(role: str) -> int | None:
+    env_name = MAX_OUTPUT_ENV.get(role)
+    if env_name is None:
+        return None
+    raw = _env(env_name)
+    if raw is None:
+        return DEFAULT_MAX_OUTPUT[env_name]
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise LLMError(f"{env_name}='{raw}' tam sayı olmalı (token).") from exc
+    if value <= 0:
+        raise LLMError(f"{env_name} pozitif olmalı.")
     return value
 
 
@@ -488,6 +530,7 @@ class LLMResult:
     fallbacks: list[str] = field(default_factory=list)
     parsed: BaseModel | None = None
     parse_error: str | None = None
+    finish_reason: str | None = None
     function_calls: list[types.FunctionCall] = field(default_factory=list)
     # Modele gerçekten giden istek (yedek yollar uygulanmış hâli). Prompt Lab
     # "bu turda modelin gördüğü prompt"u buradan gösterir.
@@ -500,6 +543,7 @@ class _RawResponse:
     text: str
     usage: Usage
     function_calls: list[types.FunctionCall]
+    finish_reason: str | None = None  # "MAX_TOKENS" → çıktı sınırda kesildi
 
 
 @dataclass
@@ -681,7 +725,12 @@ class _LiveBackend:
             thoughts_tokens=(um.thoughts_token_count or 0) if um else 0,
             total_tokens=(um.total_token_count or 0) if um else 0,
         )
-        return _RawResponse(text=text, usage=usage, function_calls=list(resp.function_calls or []))
+        finish = None
+        if resp.candidates and resp.candidates[0].finish_reason is not None:
+            fr = resp.candidates[0].finish_reason
+            finish = getattr(fr, "name", None) or str(fr)
+        return _RawResponse(text=text, usage=usage, function_calls=list(resp.function_calls or []),
+                            finish_reason=finish)
 
     def embed(self, model: str, texts: list[str]) -> list[list[float]]:
         resp = self.client.models.embed_content(model=model, contents=texts)
@@ -886,6 +935,8 @@ class LLMClient:
         if _deadline_at is None:  # generate_structured ortak bitiş anını verir
             _deadline_at = clock_start + budget
         model = model or model_for(role)
+        if max_output_tokens is None and schema is not None:
+            max_output_tokens = max_output_for(role)
         caps = capabilities_override or capabilities_for(model)
         limits = limits_for(model)
         norm = _normalize_contents(contents)
@@ -981,11 +1032,17 @@ class LLMClient:
             fallbacks=fallbacks, function_calls=raw.function_calls,
             sent_system=sent_system, sent_contents=sent_contents,
         )
+        result.finish_reason = raw.finish_reason
         if schema is not None:
-            try:
-                result.parsed = parse_structured(schema, raw.text)
-            except (ValidationError, ValueError) as exc:
-                result.parse_error = str(exc)[:1000]
+            if raw.finish_reason == "MAX_TOKENS":
+                # Kesilmiş JSON tesadüfen ayrışsa bile güvenilmez: geçersiz say.
+                result.parse_error = (f"Çıktı {max_output_tokens} token sınırında kesildi; "
+                                      "cevabı kısa tut ve JSON'u eksiksiz kapat.")
+            else:
+                try:
+                    result.parsed = parse_structured(schema, raw.text)
+                except (ValidationError, ValueError) as exc:
+                    result.parse_error = str(exc)[:1000]
 
         status = "invalid_output" if result.parse_error else "ok"
         self._write_log({**record, "status": status, "attempts": attempt,
@@ -993,6 +1050,7 @@ class LLMClient:
                          "prompt_tokens": raw.usage.prompt_tokens, "output_tokens": raw.usage.output_tokens,
                          "thoughts_tokens": raw.usage.thoughts_tokens, "total_tokens": raw.usage.total_tokens,
                          "function_calls": [fc.name for fc in raw.function_calls] or None,
+                         "max_output_tokens": max_output_tokens, "finish_reason": raw.finish_reason,
                          "error": result.parse_error})
         return result
 

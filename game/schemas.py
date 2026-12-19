@@ -173,7 +173,7 @@ class ReasoningGrade(BaseModel):
     gerekce: str = Field(
         description=(
             "Önce bunu yaz: rubriğin her maddesi için oyuncunun gerekçesinde o noktanın "
-            "geçip geçmediğini kısaca tart (oyuncunun cümlesini alıntıla)."
+            "geçip geçmediğini tek cümleyle tart."
         ),
     )
     karsilanan_maddeler: list[str] = Field(
@@ -184,7 +184,8 @@ class ReasoningGrade(BaseModel):
     )
     geri_bildirim: str = Field(
         description=(
-            "Oyuncuya 2–3 cümlelik Türkçe geri bildirim: gerekçesinin güçlü yanı ve neyi "
-            "gözden kaçırdığı. Doğru çözümü, katili ya da eksik maddelerin içeriğini açık etme."
+            "Oyuncuya 2–3 cümlelik Türkçe geri bildirim, YALNIZCA güçlü yanlar: hangi kanıtları "
+            "doğru bağladı, hangi çıkarımı iyi kurdu. Eksikleri, katili ya da doğru çözümü anma "
+            "(eksik maddeleri oyun kendisi gösterir)."
         ),
     )

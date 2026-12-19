@@ -11,7 +11,7 @@
 | [nikolas_v5_k2](nikolas_v5_k2.md) | `npc.v5_gated` v5 | 11259 | 1515 | ~4064 |
 | [niyet_v3_ornek](niyet_v3_ornek.md) | `niyet.v3_few_shot_tanimli` v3 | 8434 | 1121 | ~3044 |
 | [hakem_ornek](hakem_ornek.md) | `hakem` v1 | 7471 | 1015 | ~2697 |
-| [gerekce_ornek](gerekce_ornek.md) | `gerekce_degerlendirici` v1 | 5280 | 721 | ~1906 |
+| [gerekce_ornek](gerekce_ornek.md) | `gerekce_degerlendirici` v2 | 5630 | 771 | ~2032 |
 
 Token sayıları **yaklaşıktır**: Aşama 1'deki tek canlı ölçümle kalibre edildi
 (`altyapi/deneme.md`, 122 girdi token'ı → 2.77 karakter/token).

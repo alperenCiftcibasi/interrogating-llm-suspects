@@ -18,7 +18,7 @@ import streamlit as st
 from game import mock_responses
 from game.case import describe_ref, epilogue_view, load_case
 from game.llm import LLMError, get_llm
-from game.pipeline import TurnAborted, run_accusation, run_turn
+from game.pipeline import TurnAborted, regrade, run_accusation, run_turn
 from game.scoring import MIN_REASONING_CHARS, PlayerAccusation
 from game.state import GameRuleError, GameState
 from ui import components as ui
@@ -296,14 +296,10 @@ def accusation_dialog() -> None:
     ready = all([culprit, method, motive, sure]) and n >= MIN_REASONING_CHARS
     if st.button("Suçlamayı yap", type="primary", disabled=not ready):
         acc = PlayerAccusation(culprit=culprit, method=method, motive=motive, reasoning=reasoning)
-        try:
-            with st.spinner("Gerekçeniz değerlendiriliyor…"):
-                run_accusation(state, acc, llm=llm)
-        except LLMError as exc:  # oyun bitmedi; yeniden denenebilir
-            ss.son_hata = f"{type(exc).__name__}: {str(exc)[:200]}"
-            st.warning("Değerlendirici şu an cevap veremiyor (bağlantı sorunu). Tekrar deneyin; "
-                       "suçlamanız kaydedilmedi.")
-            return
+        # Değerlendirme alınamasa da suçlama kaydedilir; gerekçe puanı "bekliyor"
+        # olur ve skor ekranında "Yeniden değerlendir" çıkar (pipeline.run_accusation).
+        with st.spinner("Gerekçeniz değerlendiriliyor…"):
+            run_accusation(state, acc, llm=llm)
         st.rerun()
 
 
@@ -319,20 +315,29 @@ def score_screen(state: GameState) -> None:
 
     html('<div class="acilis-ust">SORUŞTURMA KAPANDI</div>')
     html(f'<div class="skor-toplam">{r.total}<small> / {r.max_total}</small></div>')
+    if r.grade_pending:
+        html('<p class="gosterilen" style="text-align:center">Gerekçe puanı henüz eklenmedi.</p>')
     html(ui.rule(emerald=True))
     left, right = st.columns([3, 2])
     with left:
         st.markdown("### Puan dağılımı")
+        reasoning_row = (ui.stat_row("Gerekçe", "değerlendirilmeyi bekliyor") if r.grade_pending else
+                         ui.score_row("Gerekçe", r.reasoning_points, sc.reasoning, None,
+                                      f"({len(r.matched_rubric)}/{r.rubric_size} akıl yürütme adımı)"))
         html(ui.score_row(f"Katil: {names[r.accusation.culprit]}", r.culprit_points, sc.culprit, r.culprit_ok)
              + ui.score_row(f"Yöntem: {methods[r.accusation.method]}", r.method_points, sc.method, r.method_ok)
              + ui.score_row(f"Motif: {motives[r.accusation.motive]}", r.motive_points, sc.motive, r.motive_ok)
-             + ui.score_row("Gerekçe", r.reasoning_points, sc.reasoning, None,
-                            f"({len(r.matched_rubric)}/{r.rubric_size} akıl yürütme adımı)"))
+             + reasoning_row)
         st.markdown("### Değerlendiricinin notu")
-        if r.grade_failed:
-            st.warning("Değerlendirici geçerli bir cevap veremedi; gerekçe puanı 0 sayıldı.")
+        if r.grade_pending:
+            st.warning("Gerekçeniz şu an değerlendirilemedi. Puanınız eksik değil, bekliyor.")
+            if st.button("Yeniden değerlendir", type="primary"):
+                with st.spinner("Gerekçeniz yeniden değerlendiriliyor…"):
+                    regrade(state, llm=llm)
+                st.rerun()
         else:
             html(ui.deco_card(f"<p>{ui.escape(r.feedback or '')}</p>"))
+            st.caption(f"Notlayan model: {r.grader_model}")
     with right:
         st.markdown("### İstatistikler")
         s = state.stats()
@@ -348,6 +353,12 @@ def score_screen(state: GameState) -> None:
     html(ui.deco_card(f"<h3>{ui.escape(epi.culprit_name)}</h3>"
                       f'<p class="gosterilen">{ui.escape(epi.method)} · {ui.escape(epi.motive)}</p>'
                       + ui.paragraphs(epi.summary), "zumrut"))
+    # Eksik maddeleri model değil KOD gösterir: deterministik, modelin üslubundan bağımsız.
+    if not r.grade_pending and r.missed_rubric:
+        st.markdown("### Gözden kaçan akıl yürütmeler")
+        points = {item.id: item.point for item in epi.rubric}
+        html('<div class="cizelge">' + "".join(f"<div>{ui.escape(points[m])}</div>" for m in r.missed_rubric)
+             + "</div>")
     st.markdown("### Gerçek zaman çizelgesi")
     html('<div class="cizelge">' + "".join(f"<div>{ui.escape(t)}</div>" for t in epi.true_timeline) + "</div>")
     st.write("")

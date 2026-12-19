@@ -1,0 +1,28 @@
+id: eval.gerekce
+version: 1
+description: >
+  Gerekçe değerlendiricisi (prompts/gerekce_degerlendirici.md) için ELLE
+  etiketlenmiş suçlama gerekçeleri (altın standart, PLAN.md §8). Değerlendiricinin
+  işaretlediği rubrik maddeleri `beklenen_maddeler` ile karşılaştırılır.
+  Etiketler insan kararıdır, hiçbir LLM çıktısından kopyalanmaz.
+  Durum alanları (aranan_yerler, gosterilenler, ogrenilen_ipuclari) oyuncunun o
+  andaki elindekileri yeniden kurmak içindir: değerlendirici girdisindeki
+  "OYUNCUNUN ELİNDEKİLER" bölümü bunlardan üretilir.
+changelog:
+  - "v1 (Aşama 4.1): ilk vaka (gerekce_ornek önizlemesindeki gerekçe)."
+
+vakalar:
+  - id: g001_iyi_gerekce_eleme_eksik
+    suclama: {culprit: nikolas, method: samdan, motive: sahte_tas}
+    aranan_yerler: [camasirhane, oda_207]
+    gosterilenler:
+      nikolas: ["evidence:santral_defteri"]
+    ogrenilen_ipuclari: [nikolas_telefon, rauf_merdiven, helene_kasa_anahtari]
+    gerekce: >-
+      Katil Nikolas. Vera'ya göre Vafiadis 23:25'te sağdı, doktor ölümü 23:30 ile gece yarısı arasına koyuyor. Santral defterine göre amcası 23:34'te bara telefon edip Nikolas'ı yukarı çağırdı; barmen onun telefondan sonra kaybolduğunu söylüyor. Rauf Bey 23:50'de onu servis merdiveninden ıslak manşetlerle inerken görmüş, banyoda da kan yıkama izi var. Çamaşırhanede bulunan gerdanlıktaki taşlar cam; odasındaki Ekim tarihli rehin makbuzu N. Vafiadis adına. Yani taşları o değiştirmişti ve amcası bunu fark edince şamdanla öldürdü.
+    beklenen_maddeler: [r1_zaman, r2_sahte, r3_rehin, r4_cagri, r5_merdiven]
+    etiketleyen: Alperen
+    not: >
+      Zaman penceresi, sahte taşlar + Ekim, rehin makbuzu, telefon çağrısı ve
+      merdiven/banyo izi gerekçede açıkça kurulmuş. Diğer şüphelilerin neden
+      elendiği yazılmamış → r6_eleme eksik.
