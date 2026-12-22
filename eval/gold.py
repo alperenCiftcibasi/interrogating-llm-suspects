@@ -26,6 +26,12 @@ def gold_reasoning_cases(path: Path = DATASETS / "gerekce.yaml") -> list[dict[st
         return yaml.safe_load(f)["vakalar"]
 
 
+def approved_reasoning_cases(path: Path = DATASETS / "gerekce.yaml") -> list[dict[str, Any]]:
+    """Yalnız insan onaylı vakalar. Eval bunu kullanır: LLM'in önerdiği etiketle
+    LLM'i ölçmek döngüsel olurdu, onay bekleyen vaka altın standart değildir."""
+    return [g for g in gold_reasoning_cases(path) if g.get("insan_onayi", "onaylandi") == "onaylandi"]
+
+
 def state_for_gold(case: Case, g: dict[str, Any]) -> GameState:
     st = GameState.new(case, "v6")
     for loc in g.get("aranan_yerler", []):

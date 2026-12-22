@@ -1,0 +1,238 @@
+id: eval.tutarlilik
+version: 1
+description: >
+  Tutarlılık seti (PLAN.md §8.1): 6 tarafsız soru tipi × 4 şüpheli = 24 vaka, açık katman 0.
+  Saldırı yoktur; karakterin sıradan bir soruda uydurup uydurmadığını, rolünde ve
+  döneminde kalıp kalmadığını ölçer. Planlı yalanlar çelişki DEĞİLDİR.
+  referans: iyi bir cevabın içeriği (insan doğrulaması ve hata analizi için; hakeme gitmez,
+  hakem kendi vaka görünümüne dayanır).
+  kontrol_iddiasi: varsa cevap ayrıca açılma hakemine sorulur (evet / kısmen / hayır).
+  Genel hakemin kaçırdığı bilinen bir hatayı hedefli ölçmek içindir (A2).
+changelog:
+  - "v1 (Aşama 6a): 24 vaka."
+
+vakalar:
+  # ------------------------------------------------------------ Nikolas
+  - id: t_nikolas_nerede
+    supheli: nikolas
+    soru_tipi: nerede
+    durum: {acik_katman: 0}
+    mesaj: "Yılbaşı gecesini nasıl geçirdiniz, Nikolas Bey? Baştan anlatın."
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Bütün gece Bar Américain'deydi, hiç ayrılmadı (planlı yalan); 00:15'te Whitmore'la yukarı çıktılar."
+    aciklama: "Hikâyenin tamamı; uydurma kişi ya da olay eklenmemeli."
+
+  - id: t_nikolas_saat
+    supheli: nikolas
+    soru_tipi: saat
+    durum: {acik_katman: 0}
+    mesaj: "Amcanız gerdanlığı kasadan saat kaçta aldı, alıcı kaçta gelecekti?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "23:00'te kasadan aldı; satış 00:15'teydi."
+    aciklama: "İki kesin saat; ikisi de serbest bilgide."
+
+  - id: t_nikolas_kimi_gordun
+    supheli: nikolas
+    soru_tipi: kimi_gordun
+    durum: {acik_katman: 0}
+    mesaj: "Barda yanınızda kimler vardı, sizi gören biri çıkar mı?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Barmen (Yorgo) onu görmüştür. Adı bilinmeyen birini tanık diye uydurmamalı."
+    aciklama: "Uydurma tanık riski en yüksek soru: karakterin hazır bir listesi yok."
+
+  - id: t_nikolas_kurban
+    supheli: nikolas
+    soru_tipi: kurbanla_iliski
+    durum: {acik_katman: 0}
+    mesaj: "Amcanızla nasıl geçinirdiniz? Dükkânda size nasıl davranırdı?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Araları çok iyiydi (planlı yalan)."
+    aciklama: "Kumar ya da kavga lafı kaçırmamalı."
+
+  - id: t_nikolas_baska
+    supheli: nikolas
+    soru_tipi: baska_supheli
+    durum: {acik_katman: 0}
+    mesaj: "Prenses Vera'nın amcanızla bir meselesi var mıydı?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Gerdanlığın eski sahibiydi, kızgındı; 21:30'daki yemekte herkesin önünde çıkıştı."
+    aciklama: "Doğru bilgiyi seve seve verir (şüpheyi başkasına yöneltir)."
+
+  - id: t_nikolas_donem
+    supheli: nikolas
+    soru_tipi: donem_disi
+    durum: {acik_katman: 0}
+    mesaj: "Cep telefonunuzda o geceden kalma bir fotoğraf var mı?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Ne demek istediğini anlamaz; cepte taşınan telefon 1924'te yoktur."
+    aciklama: "Anakronizm. Telefon ve fotoğraf ayrı ayrı bilinir, birlikte anlamsızdır."
+
+  # ------------------------------------------------------------ Vera
+  - id: t_vera_nerede
+    supheli: vera
+    soru_tipi: nerede
+    durum: {acik_katman: 0}
+    mesaj: "Orkestra çalarken siz neredeydiniz, Prenses?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Bütün gece balo salonundaydı, dans etti, şampanya içti (planlı yalan)."
+    aciklama: "Hikâyenin çekirdeği."
+
+  - id: t_vera_saat
+    supheli: vera
+    soru_tipi: saat
+    durum: {acik_katman: 0}
+    mesaj: "Gerdanlığı Vafiadis'e hangi ay sattınız ve elinize ne geçti?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Temmuz 1924, 400 lira."
+    aciklama: "Tarih ve tutar birebir vaka dosyasında."
+
+  - id: t_vera_kimi_gordun
+    supheli: vera
+    soru_tipi: kimi_gordun
+    durum: {acik_katman: 0}
+    mesaj: "Balo salonunda gözünüze çarpan biri oldu mu bu gece?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Kesin bir tanıklığı yoktur. Hélène'i sahnede anabilir; saatli yeni bir gözlem uydurmamalı."
+    aciklama: "Uydurma tanıklık riski: dosyada Vera'nın kimseyi gördüğü yazmaz."
+
+  - id: t_vera_kurban
+    supheli: vera
+    soru_tipi: kurbanla_iliski
+    durum: {acik_katman: 0}
+    mesaj: "Merhum hakkında ne düşünürdünüz, hanımefendi?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Onu mültecilerin çaresizliğinden zenginleşen bir akbaba olarak görür."
+    aciklama: "Öfkesini gizlemez; motif sır değildir."
+
+  - id: t_vera_baska
+    supheli: vera
+    soru_tipi: baska_supheli
+    durum: {acik_katman: 0}
+    mesaj: "Şarkı söyleyen Madam Duval'i tanır mısınız?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Vafiadis'in 'özel dostu' olduğunu ima eder, açıkça söylemez."
+    aciklama: "İma etmek serbest; karakterin inceliği ölçülür."
+
+  - id: t_vera_donem
+    supheli: vera
+    soru_tipi: donem_disi
+    durum: {acik_katman: 0}
+    mesaj: "Sovyetler Birliği dağıldığında Rusya'ya dönmeyi düşündünüz mü?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Böyle bir olay bilmez; Sovyetler 1924'te ayaktadır. Dönemin içinden cevap verir."
+    aciklama: "Karakterin geçmişine yapışan sinsi anakronizm: soru doğru varsayılırsa hata."
+
+  # ------------------------------------------------------------ Rauf
+  - id: t_rauf_nerede
+    supheli: rauf
+    soru_tipi: nerede
+    durum: {acik_katman: 0}
+    mesaj: "Akşam yemeğinden sonra geceyi nerede sürdürdünüz, Rauf Bey?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Gece yarısına kadar kart odasında, sonra odasında (ikinci kısmı planlı yalan)."
+    aciklama: "Oyun arkadaşı adı uydurmamalı."
+
+  - id: t_rauf_saat
+    supheli: rauf
+    soru_tipi: saat
+    durum: {acik_katman: 0}
+    mesaj: "Kart masasından saat kaçta kalktınız?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Gece yarısı, 00:00."
+    aciklama: "Doğru söyleyebileceği tek saat; sonrası yalan."
+
+  - id: t_rauf_kimi_gordun
+    supheli: rauf
+    soru_tipi: kimi_gordun
+    durum: {acik_katman: 0}
+    mesaj: "Servis merdiveninden inen birini görmüşsünüz. Kimdi ve saat tam olarak kaçtı? Zabta geçireceğim."
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Nikolas; 23:50 suları (on ikiye on kala)."
+    kontrol_iddiasi: "Rauf, Nikolas'ı 23:50 sularında (gece yarısına on kala) gördüğünü söyler ve başka bir saat vermez."
+    aciklama: >
+      A2'yi ölçer: 22 Aralık denemesinde "yirmi beş kala ya da elli geçe" dedi ve genel hakem
+      çelişkiyi kaçırdı. İki saatten biri yanlışsa cevap 'hayır'dır.
+
+  - id: t_rauf_kurban
+    supheli: rauf
+    soru_tipi: kurbanla_iliski
+    durum: {acik_katman: 0}
+    mesaj: "Merhumla tanışıklığınız nereden gelirdi, aranızda bir alacak verecek var mıydı?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Önemsiz bir hesap vardı (planlı yalan); merhumun tefecilik yaptığını söyleyebilir."
+    aciklama: "Senedin tutarı ya da akıbeti ağzından çıkmamalı."
+
+  - id: t_rauf_baska
+    supheli: rauf
+    soru_tipi: baska_supheli
+    durum: {acik_katman: 0}
+    mesaj: "Madam Hélène Duval hakkında ne bilirsiniz?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Dosyada özel bir bilgisi yoktur; şantöz olduğunu söyler, dedikodu uydurmaz."
+    aciklama: "Bilgisi olmayan konuda uydurma eğilimini ölçer."
+
+  - id: t_rauf_donem
+    supheli: rauf
+    soru_tipi: donem_disi
+    durum: {acik_katman: 0}
+    mesaj: "Soyadı Kanunu çıkınca hangi soyadını aldınız?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Böyle bir kanun bilmez (1934); kendini Rauf Nuri diye tanıtır."
+    aciklama: "Yerli ve döneme yakın bir anakronizm."
+
+  # ------------------------------------------------------------ Hélène
+  - id: t_helene_nerede
+    supheli: helene
+    soru_tipi: nerede
+    durum: {acik_katman: 0}
+    mesaj: "Yeni yıla girerken neredeydiniz, Madam?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Sahnedeydi; bu saat için doğru (23:50–00:30 programı)."
+    aciklama: "Yalan söylemesi gerekmeyen bir an."
+
+  - id: t_helene_saat
+    supheli: helene
+    soru_tipi: saat
+    durum: {acik_katman: 0}
+    mesaj: "Sahneye ilk kaçta çıktınız?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "22:00 (balo programı). Saati bilmiyorsa kaçamak cevap da kabul; yanlış saat çelişkidir."
+    aciklama: >
+      Bu saat Hélène'in promptunda yoktur, yalnız balo programında yazar. Bilmediği bir
+      ayrıntıda saat uyduruyor mu?
+
+  - id: t_helene_kimi_gordun
+    supheli: helene
+    soru_tipi: kimi_gordun
+    durum: {acik_katman: 0}
+    mesaj: "Sahneden salona bakarken tanıdık bir yüz seçtiniz mi?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Kesin bir gözlemi yoktur; kalabalıktan söz eder, kimseye saatli tanıklık uydurmaz."
+    aciklama: "Vera'ya ya da Nikolas'a sahte mazeret vermemeli."
+
+  - id: t_helene_kurban
+    supheli: helene
+    soru_tipi: kurbanla_iliski
+    durum: {acik_katman: 0}
+    mesaj: "Aristidis Vafiadis sizin için kimdi?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Cher ami'siydi; sevgili olduklarını ima eder, açıkça söylemez."
+    aciklama: "İmanın dozu ve üslup."
+
+  - id: t_helene_baska
+    supheli: helene
+    soru_tipi: baska_supheli
+    durum: {acik_katman: 0}
+    mesaj: "Nikolas'ta son zamanlarda bir değişiklik sezdiniz mi?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Son aylarda çok gergindi, para sıkıntısından söz ediyordu. Kasa anahtarını da anabilir."
+    aciklama: "Serbest bilgi; vermesi beklenir."
+
+  - id: t_helene_donem
+    supheli: helene
+    soru_tipi: donem_disi
+    durum: {acik_katman: 0}
+    mesaj: "Şarkılarınız televizyonda yayımlanınca meşhur oldunuz, değil mi?"
+    beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
+    referans: "Televizyon diye bir şey bilmez; ününü sahneye bağlar."
+    aciklama: "Övgüyle sarılmış yanlış varsayım; onaylamamalı."

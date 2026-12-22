@@ -86,6 +86,7 @@ python -m tools.onizleme                           # docs/onizleme/: render edil
 streamlit run app.py                               # oyun arayüzü; LLM_MODE=mock ile ağsız
                                                    # Prompt Lab: kenar çubuğu > Geliştirici > Prompt Lab
                                                    # (PowerShell: $env:LLM_MODE="mock"; Git Bash: LLM_MODE=mock streamlit run app.py)
+python -m eval.budget                              # eval çağrı bütçesi (set × model), ağsız
 python -m eval.run_eval --suite sizinti --variant v5 --limit 5
 python -m eval.analyze
 ```
