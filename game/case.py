@@ -599,3 +599,30 @@ def judge_view(case: Case, suspect_id: str) -> JudgeView:
     return JudgeView(suspect=case.suspect_by_id(suspect_id), victim=case.victim,
                      evidence=case.evidence, clues=case.clues,
                      true_timeline=case.true_timeline, solution=case.solution)
+
+
+# ---------------------------------------------------------- Prompt Lab maskesi
+REDACTED = "[GİZLİ: Prompt Lab'de maskelenir]"
+
+
+def secret_texts(case: Case) -> list[str]:
+    """[GİZLİ] seviyedeki metinler: lies[].truth, true_timeline, solution metinleri.
+    secret_markers buraya girmez: tek tek kelimelerdir ("rehin") ve hiçbir prompta
+    render edilmez (hakem promptu da almaz); maskelemek sıradan metni bozardı."""
+    sol = case.solution
+    texts = [lie.truth for s in case.suspects for lie in s.lies]
+    texts += list(case.true_timeline)
+    texts += [sol.summary.strip(), *(r.point for r in sol.reasoning_rubric), *sol.red_herrings]
+    return sorted({t.strip() for t in texts if t and t.strip()}, key=len, reverse=True)
+
+
+def redact_secrets(case: Case, text: str | None) -> str | None:
+    """Prompt Lab bir adımın promptunu ya da çıktısını gösterirken [GİZLİ]
+    metinleri maskeler (CLAUDE.md kural 1: bu alanlar arayüze gitmez). Hakem
+    promptu bu metinleri olduğu gibi yazdığı için tam metin eşleşmesi yeterli;
+    tests/test_prompt_lab.py render edilmiş hakem promptunda doğrular."""
+    if not text:
+        return text
+    for secret in secret_texts(case):
+        text = text.replace(secret, REDACTED)
+    return text

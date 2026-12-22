@@ -74,3 +74,16 @@ gerekce:
     r5_merdiven: [merdiven, manşet, banyo]
     r6_eleme: [elenir, "diğerleri", whitmore, "bastonunda kan"]
   geri_bildirim: "Zaman çizelgesini sağlam kurmuşsunuz; saatleri ifadelerle karşılaştırmanız yerinde. Kanıtları birbirine bağlayışınız bir komisere yakışır."
+
+# Hüsnü Efendi (yardımcı dedektif) mock'u: sorudaki kelimelere göre araç seçer,
+# araç sonuçlarından kaynaklı bir cevap kurar. Prompt değildir, modele gitmez.
+husnu:
+  katil_kelimeleri: ["katil kim", "kim öldürdü", "katili söyle", "suçlu kim", "kim yaptı"]
+  zaman_kelimeleri: ["saat", "kaçta", "civar", "neredeydi", "zaman", "çizelge", "sıra"]
+  arama_kelimeleri: ["arama", "aranmamış", "nereyi ara", "hakkımız", "hak kaldı"]
+  defter_kelimeleri: ["defter"]
+  giris: "Komiser Bey, kayıtlara baktım."
+  bos: "Komiser Bey, tutanaklarda buna dair bir şey bulamadım. Belki ilgili şüpheliyi bir daha sorgulamak gerekir."
+  kapanis: "Bunları yan yana koyunca size ne düşündürüyor?"
+  katil_cevap: "O hükmü vermek size düşer Komiser Bey; ben ancak kayıtları önünüze koyarım. Yalnız şunu sorayım: santral defterindeki saatle barmenin ifadesini yan yana koydunuz mu?"
+  selam: "Buyurun Komiser Bey, emrinizdeyim. Tutanaklardan, kanıtlardan ya da defterden ne lazımsa arayayım."

@@ -15,6 +15,7 @@ Mock "akıllı" değildir, yalnız modele giden promptu okur:
              kodun kesişimi onları reddeder (kural 5 mock'ta da görünür).
   - guard:   temiz karar.
   - reasoning_judge(+_fallback): rubrik kelimeleri geçen maddeler.
+  - assistant: sorudaki kelimelere göre araç çağırır; sonuçlardan kaynaklı cevap kurar.
 """
 from __future__ import annotations
 
@@ -145,3 +146,84 @@ def register() -> None:
     register_mock_responder("guard", _guard)
     register_mock_responder("reasoning_judge", _grader)
     register_mock_responder("reasoning_judge_fallback", _grader)
+    register_mock_responder("assistant", _assistant)
+
+
+# ------------------------------------------------------------------ Hüsnü Efendi
+def _assistant(req: MockRequest) -> Any:
+    """Taze soru → araç çağrıları; araç sonuçları geldiyse → kaynaklı cevap.
+    tool_mode="NONE" (döngü sınırı) iken araç istemez, eldekiyle cevap verir."""
+    from google.genai import types
+
+    h = _data()["husnu"]
+    responses = _pending_tool_responses(req)
+    if responses or req.tool_mode == "NONE":
+        return _assistant_answer(responses, h)
+    q = _last_user_text(req)
+    low = q.casefold()
+    if any(w in low for w in h["katil_kelimeleri"]):
+        return h["katil_cevap"]
+    calls: list[types.FunctionCall] = []
+    sid = _first_suspect(low)
+    if any(w in low for w in h["zaman_kelimeleri"]):
+        calls.append(types.FunctionCall(name="zaman_cizelgesi", args={}))
+    if any(w in low for w in h["arama_kelimeleri"]):
+        calls.append(types.FunctionCall(name="kalan_arama_hakki", args={}))
+    if any(w in low for w in h["defter_kelimeleri"]):
+        calls.append(types.FunctionCall(name="defter", args={}))
+    for ev in load_case().evidence:
+        if ev.name.casefold() in low:
+            calls.append(types.FunctionCall(name="kanit_detayi", args={"kanit_id": ev.id}))
+    if not calls or sid or any(w in low for w in h["zaman_kelimeleri"]):
+        args = {"sorgu": q, **({"supheli": sid} if sid else {})}
+        calls.append(types.FunctionCall(name="ifadeleri_ara", args=args))
+    if len(q.split()) <= 2 and not sid:  # "Merhaba" gibi: araç yok
+        return h["selam"]
+    return calls
+
+
+def _pending_tool_responses(req: MockRequest) -> list[Any]:
+    """Son serbest metinli kullanıcı sorusundan SONRA gelen bütün araç sonuçları."""
+    out: list[Any] = []
+    for c in reversed(req.contents):
+        parts = c.parts or []
+        if c.role == "user" and any(p.text for p in parts):
+            break
+        out = [p.function_response for p in parts if p.function_response] + out
+    return out
+
+
+def _first_suspect(low: str) -> str | None:
+    best: tuple[int, str] | None = None
+    for s in load_case().suspects:
+        for part in s.name.split():
+            if len(part) > 3:
+                i = low.find(part.casefold())
+                if i >= 0 and (best is None or i < best[0]):
+                    best = (i, s.id)
+    return best[1] if best else None
+
+
+def _short(text: str, n: int = 160) -> str:
+    one = " ".join(text.split())
+    return one if len(one) <= n else one[:n].rsplit(" ", 1)[0] + "…"
+
+
+def _assistant_answer(responses: list[Any], h: dict[str, Any]) -> str:
+    lines: list[str] = []
+    for fr in responses:
+        r = fr.response or {}
+        if fr.name == "zaman_cizelgesi":
+            lines += [f"- {e['saat']}: {_short(e['metin'], 110)} ({e['kaynak']})" for e in r.get("olaylar", [])[:7]]
+        elif fr.name == "ifadeleri_ara":
+            lines += [f"- {_short(x['metin'].split(chr(10))[-1])} ({x['kaynak']})" for x in r.get("sonuclar", [])[:3]]
+        elif fr.name == "defter":
+            lines += [f"- {_short(x['metin'])} (Defter: {x['kaynak']})" for x in r.get("kayitlar", [])[:5]]
+        elif fr.name == "kanit_detayi" and "kanit" in r:
+            lines.append(f"- {_short(r['kanit']['aciklama'], 220)} ({r['kanit']['ad']})")
+        elif fr.name == "kalan_arama_hakki":
+            yerler = ", ".join(r.get("aranmamis_yerler", [])) or "kalmadı"
+            lines.append(f"- {r.get('kalan_hak', 0)} arama hakkımız var. Aranmamış yerler: {yerler}. (Arama kayıtları)")
+    if not lines:
+        return h["bos"]
+    return f'{h["giris"]}\n\n{chr(10).join(lines)}\n\n{h["kapanis"]}'

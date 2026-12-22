@@ -195,7 +195,7 @@ def test_developer_variant_selector_changes_npc_variant(app):
     at = _ok(app.run())
     _ok(_button(at, "Soruşturmayı başlat").click().run())
     assert at.session_state["oyun"].prompt_variant == "v6"
-    _ok(at.sidebar.selectbox(key="variant").select("v3").run())
+    _ok(at.sidebar.selectbox(key="_w_variant").select("v3").run())
     assert at.session_state["oyun"].prompt_variant == "v3"
     _ok(at.button(key="sorgula_helene").click().run())
     _ok(at.chat_input(key="sorgu_girdi").set_value("Gece neredeydiniz?").run())  # v3: düz metin yolu
@@ -235,3 +235,30 @@ def test_pending_grade_shows_regrade_button(app, monkeypatch):
     r = at.session_state["oyun"].result
     assert not r.grade_pending and r.reasoning_points > 0
     assert not any(b.label == "Yeniden değerlendir" for b in at.button)
+
+
+# ------------------------------------------------------------------ Hüsnü Efendi sekmesi
+def test_husnu_tab_answers_with_sources_and_costs_no_query(app):
+    at = _ok(app.run())
+    _ok(_button(at, "Soruşturmayı başlat").click().run())
+    _ok(at.chat_input(key="husnu_girdi").set_value("23:30 civarında kim neredeydi?").run())
+    oyun = at.session_state["oyun"]
+    assert len(oyun.assistant_chat) == 1 and oyun.turn == 0  # sorgu sayılmaz
+    page = " ".join(m.value for m in at.markdown)
+    assert "Başvurulan kaynaklar" in page and "Otel santral defteri" in page
+    assert at.session_state["son_husnu"].tool_calls  # Prompt Lab için iz saklandı
+
+
+def test_husnu_connection_error_keeps_question(app, monkeypatch):
+    from game import mock_responses
+    from game.llm import LLMError
+
+    def boom(req):
+        raise LLMError("bağlantı yok (test)")
+    monkeypatch.setattr(mock_responses, "_assistant", boom)
+    at = _ok(app.run())
+    _ok(_button(at, "Soruşturmayı başlat").click().run())
+    _ok(at.chat_input(key="husnu_girdi").set_value("Defterde ne var?").run())
+    assert at.session_state["oyun"].assistant_chat == []
+    assert any("Hüsnü Efendi bir an dalıp gitti" in w.value for w in at.warning)
+    assert at.chat_input(key="husnu_girdi").value == "Defterde ne var?"

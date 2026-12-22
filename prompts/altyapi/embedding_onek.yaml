@@ -1,0 +1,14 @@
+id: altyapi.embedding_onek
+version: 1
+technique: RAG (asimetrik embedding görev önekleri)
+description: >
+  gemini-embedding-2 `task_type` alanını kabul etmez; görev metnin başına önek
+  olarak yazılır (Gemini embedding belgesi, 19.12.2026). Sorgu ile belge farklı
+  önek alır (asimetrik arama): kısa bir soru ile uzun bir tutanak parçasının aynı
+  uzaya doğru yerleşmesi için. Önek değişirse önbellek anahtarı da değişir
+  (anahtar öneki uygulanmış metnin hash'idir), eski vektörler karışmaz.
+changelog:
+  - "v1 (Aşama 5): belgedeki 'search result' sorgu öneki ve 'title | text' belge öneki."
+onekler:
+  sorgu: "task: search result | query: {query}"
+  belge: "title: {title} | text: {text}"

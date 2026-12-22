@@ -45,6 +45,15 @@ class TranscriptLine(BaseModel):
     duygu: str | None = None  # şüpheli satırında: arayüzdeki duygu rozeti
 
 
+class AssistantLine(BaseModel):
+    """Hüsnü Efendi'yle bir soru-cevap. Sorgu sayılmaz; RAG belgesi de olmaz
+    (Hüsnü'nün kendi sözleri kanıt değildir, yalnız şüphelilerin ifadeleri aranır)."""
+    question: str
+    answer: str
+    sources: list[str] = Field(default_factory=list)
+    after_turn: int = 0  # sorulduğu andaki sorgu sayısı
+
+
 class GameState(BaseModel):
     case_id: str
     prompt_variant: str = "v5"
@@ -57,6 +66,7 @@ class GameState(BaseModel):
     suspects: dict[str, SuspectState]
     transcripts: list[TranscriptLine] = Field(default_factory=list)
     turn: int = 0
+    assistant_chat: list[AssistantLine] = Field(default_factory=list)
     # Suçlama yapılınca dolar; oyun biter (geri alınamaz). Skor ekranı ve epilog bunu okur.
     result: ScoreResult | None = None
 

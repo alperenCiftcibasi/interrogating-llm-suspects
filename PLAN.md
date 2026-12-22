@@ -191,7 +191,7 @@ oyuncunun keşfettiklerini döndürür. Ajan suçlu ilan etmez, sorulursa yönle
 | Few-shot | NPC v3+ (örnek diyaloglar), niyet çıkarıcı v2+ | `prompts/fewshot/*.yaml` |
 | Structured output | NPC v4+, niyet, hakem, gerekçe değerlendirici (Pydantic şemaları) | `game/schemas.py` |
 | Prompt chaining | Tur zinciri [1]→[2]→[3]→[4] | `game/pipeline.py` |
-| Tool calling | Yardımcı dedektif | `game/assistant.py`, `prompts/yardimci.md` |
+| Tool calling | Yardımcı dedektif | `game/assistant.py`, `game/assistant_tools.py`, `prompts/yardimci/` |
 | RAG | `ifadeleri_ara` aracı: tutanak + kanıt metinleri embedding ile | `game/rag.py` |
 | Ek: Bilgi kilitleme | NPC v5: kilitli sır prompta hiç girmez | `game/npc.py` |
 | Ek: Öz-düzeltme | NPC v6: hakem geri bildirimiyle yeniden üretim | `game/pipeline.py` |
@@ -270,7 +270,7 @@ sızmasın. Kapsadıkları durumlar:
 |---|---|---|
 | `niyet/` niyet ve atıf çıkarıcı | v1 zero-shot · v2 few-shot (12 örnek) · v3 few-shot + etiket tanımları | Kendi test setiyle ayrıca karşılaştırılır |
 | `hakem.md` | tek sürüm + gerekirse iyileştirme | Hem eval'de hem v6'da kullanılır; girdi: NPC cevabı + o anki izinli bilgi + yalan listesi + gerçek zaman çizelgesi |
-| `yardimci.md` | v1 · v2 (araç seçimi kuralları + "çözümü söyleme") | |
+| `yardimci/v1.md`, `v2.md` | v1 · v2 (araç seçimi kuralları + "çözümü söyleme") | Araç bildirimleri `yardimci/araclar.yaml` |
 | `gerekce_degerlendirici.md` | tek sürüm | Rubrik maddeleri tek tek işaretlenir |
 
 **Prompt dosyası formatı:** Markdown + Jinja2. Başında YAML front-matter:
@@ -426,7 +426,7 @@ pera-1924/
 │   ├── niyet/v1_zero_shot.md, v2_few_shot.md, v3_few_shot_tanimli.md
 │   ├── fewshot/npc_ornekler.yaml, niyet_ornekler.yaml
 │   ├── hakem.md
-│   ├── yardimci.md
+│   ├── yardimci/v1.md, v2.md, araclar.yaml, yedek_cevap.md
 │   └── gerekce_degerlendirici.md
 ├── cases/sirius_1924.yaml
 ├── tests/                      # pytest; LLM çağrısı YOK

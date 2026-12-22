@@ -112,3 +112,9 @@ def score_row(label: str, points: int, max_points: int, ok: bool | None = None, 
 
 def stat_row(label: str, value: str) -> str:
     return f'<div class="skor-satir"><span>{escape(label)}</span><span>{escape(value)}</span></div>'
+
+
+def sources_list(sources: list[str]) -> str:
+    """Hüsnü cevabının altındaki küçük "Başvurulan kaynaklar" listesi."""
+    items = " · ".join(escape(s) for s in sources)
+    return f'<div class="kaynaklar"><span>Başvurulan kaynaklar</span>{items}</div>'

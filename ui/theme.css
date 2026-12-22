@@ -182,3 +182,21 @@ h1, h2, h3, h4, .deco-baslik {
 .kanit.yer, .kanit.aranmis { min-height: 0; }
 .skor-satir { gap: 1rem; }
 .skor-satir > span:last-child { white-space: nowrap; }
+
+/* Hüsnü Efendi: başvurulan kaynaklar */
+.kaynaklar { margin-top: .45rem; padding-top: .35rem; border-top: 1px dashed rgba(201,164,92,.35);
+  font-size: .86rem; color: rgba(239,230,210,.7); font-style: italic; }
+.kaynaklar span { display: block; font-style: normal; font-size: .72rem; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--zumrut-acik); margin-bottom: .1rem; }
+
+/* Prompt Lab */
+.lab-fark { font-family: ui-monospace, Consolas, monospace; font-size: .82rem; white-space: pre-wrap;
+  background: #120f0c; border: 1px solid rgba(201,164,92,.25); padding: .6rem .8rem; line-height: 1.45; }
+.lab-fark .yalniz-v4 { background: rgba(160,50,40,.35); display: block; }
+.lab-fark .yalniz-v5 { background: rgba(47,138,108,.35); display: block; }
+.lab-icses { border-left: 3px solid var(--altin); background: rgba(201,164,92,.10); padding: .5rem .8rem;
+  font-style: italic; margin: .3rem 0 .6rem; }
+.lab-duzeltme { border-left: 3px solid #c0503f; background: rgba(192,80,63,.12); padding: .5rem .8rem;
+  white-space: pre-wrap; font-family: ui-monospace, Consolas, monospace; font-size: .82rem; }
+.lab-ana-fikir { border: 1px solid var(--zumrut-acik); background: rgba(31,94,74,.18); padding: .7rem 1rem;
+  margin: .4rem 0 .8rem; }

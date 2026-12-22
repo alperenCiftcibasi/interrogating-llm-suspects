@@ -16,20 +16,23 @@ from __future__ import annotations
 import streamlit as st
 
 from game import mock_responses
+from game.assistant import ask_assistant
 from game.case import describe_ref, epilogue_view, load_case
 from game.llm import LLMError, get_llm
 from game.pipeline import TurnAborted, regrade, run_accusation, run_turn
 from game.scoring import MIN_REASONING_CHARS, PlayerAccusation
 from game.state import GameRuleError, GameState
 from ui import components as ui
+from ui.shared import DEFAULT_VARIANT, dev_selectors, html, theme
 
 st.set_page_config(page_title="Pera 1924 · Sirius Oteli", page_icon="🕵", layout="wide",
                    initial_sidebar_state="expanded")
 
-VARIANTS = ["v1", "v2", "v3", "v4", "v5", "v6"]
-DEFAULT_VARIANT = "v6"
 TABS = ["Sorgu", "Kanıt Panosu", "Defter", "Arama", "Hüsnü Efendi"]
 CONNECTION_WARNING = "Şüpheli bir an sustu… (bağlantı sorunu, tekrar deneyin)"
+HUSNU_WARNING = "Hüsnü Efendi bir an dalıp gitti… (bağlantı sorunu, tekrar deneyin)"
+# Yeni oyunda silinmeyen anahtarlar: geliştirici tercihleri (ui/shared.py).
+KEEP_ON_NEW_GAME = ("variant", "husnu_variant")
 
 ss = st.session_state
 case = load_case()
@@ -39,14 +42,6 @@ if llm.mode == "mock":
 
 
 # ------------------------------------------------------------------ yardımcılar
-def theme() -> None:
-    st.markdown(f"<style>{ui.THEME_CSS.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
-
-
-def html(markup: str) -> None:
-    st.markdown(markup, unsafe_allow_html=True)
-
-
 def ref_label(ref: str) -> str:
     name, text = describe_ref(case, ref)
     if ref.startswith("clue:"):
@@ -68,7 +63,7 @@ def flush_toasts() -> None:
 def new_game() -> None:
     variant = ss.get("variant", DEFAULT_VARIANT)
     for key in list(ss.keys()):
-        if key != "variant":
+        if key not in KEEP_ON_NEW_GAME:
             del ss[key]
     ss.oyun = GameState.new(case, prompt_variant=variant)
     ss.started = False
@@ -108,10 +103,6 @@ def do_search(location_id: str) -> None:
         toast_later(f"{case.location_by_id(location_id).name}: kayda değer bir şey yok.", "🔎")
 
 
-def change_variant() -> None:
-    game().prompt_variant = ss.variant
-
-
 # ------------------------------------------------------------------ açılış
 def opening_screen() -> None:
     view = game().player_view()
@@ -147,12 +138,8 @@ def sidebar(state: GameState) -> None:
                 st.rerun()
         st.write("")
         with st.expander("Geliştirici", expanded=False):
-            ss.setdefault("variant", state.prompt_variant)
-            st.selectbox("NPC prompt varyantı", VARIANTS, key="variant", on_change=change_variant,
-                         help="v1 sıfır atış … v6 kilitli + hakem korumalı. Ablasyon için.")
-            st.caption(f"LLM_MODE: **{llm.mode}**" + (" (ağsız örnek cevaplar)" if llm.mode == "mock" else ""))
-            if err := ss.get("son_hata"):
-                st.caption(f"Son hata: {err}")
+            dev_selectors(llm.mode)
+            st.page_link("pages/1_Prompt_Lab.py", label="Prompt Lab", icon="🔬")
 
 
 # ------------------------------------------------------------------ şüpheli kartları
@@ -213,12 +200,15 @@ def ask(state: GameState, sid: str, message: str, attached: list[str]) -> None:
         with st.spinner(f"{name} düşünüyor…"):
             turn = run_turn(state, sid, message, attached, llm=llm)
     except (TurnAborted, LLMError) as exc:
+        if isinstance(exc, TurnAborted):
+            ss.son_tur = exc.turn  # Prompt Lab yarım kalan zinciri de gösterir
         # Tur harcanmaz: pipeline durumu turun başına geri aldı. Mesaj ve seçim kalır.
         ss.geri_yukle = message
         ss.baglanti_uyarisi = CONNECTION_WARNING
         ss.son_hata = f"{type(exc).__name__}: {str(exc)[:200]}"
         st.rerun()
     ss.goster_temizle = True
+    ss.son_tur = turn  # Prompt Lab: son turun zinciri
     ss.pop("son_hata", None)
     for cid in turn.clues_learned:
         toast_later(f"Deftere yeni kayıt: {case.clue_by_id(cid).notebook}", "📓")
@@ -270,9 +260,43 @@ def search_tab(state: GameState) -> None:
                       disabled=loc.searched or state.searches_left == 0, width="stretch")
 
 
-def husnu_tab() -> None:
-    html(ui.deco_card('<h3>Hüsnü Efendi</h3><p>Yakında. Merkezin kıdemli komiseri Hüsnü Efendi, '
-                      "defterinize bakıp size akıl verecek.</p>", "zumrut"))
+def husnu_tab(state: GameState) -> None:
+    html(ui.deco_card("<h3>Hüsnü Efendi</h3><p>Merkezin sivil polisi. Tutanakları, kanıtları ve defterinizi "
+                      "karıştırıp size kayıtları getirir. Hükmü sizin yerinize vermez. Onunla konuşmak "
+                      "sorgu sayılmaz.</p>", "zumrut"))
+    with st.container(height=430, border=False):
+        if not state.assistant_chat:
+            html('<p class="bos">Bir soru sorun: «23:30 civarında kim neredeydi?», '
+                 "«Rauf Bey Nikolas hakkında ne söylemişti?»</p>")
+        for line in state.assistant_chat:
+            with st.chat_message("Komiser", avatar=ui.avatar_svg("Komiser", emerald=True)):
+                st.markdown(line.question)
+            with st.chat_message("Hüsnü Efendi", avatar=ui.avatar_svg("Hüsnü Efendi", emerald=True)):
+                st.markdown(line.answer)
+                if line.sources:
+                    # Kaynak etiketlerini KOD üretir (araç sonuçlarından), model değil.
+                    html(ui.sources_list(line.sources))
+    if warning := ss.pop("husnu_uyarisi", None):
+        st.warning(warning)
+    if restore := ss.pop("husnu_geri_yukle", None):
+        ss.husnu_girdi = restore
+    question = st.chat_input("Hüsnü Efendi'ye sorunuz…", key="husnu_girdi")
+    if question and question.strip():
+        ask_husnu(state, question.strip())
+
+
+def ask_husnu(state: GameState, question: str) -> None:
+    try:
+        with st.spinner("Hüsnü Efendi tutanakları karıştırıyor…"):
+            result = ask_assistant(state, question, llm=llm, variant=ss.get("husnu_variant", "v2"))
+    except LLMError as exc:  # soru kaydedilmedi; kutuya geri döner
+        ss.husnu_geri_yukle = question
+        ss.husnu_uyarisi = HUSNU_WARNING
+        ss.son_hata = f"{type(exc).__name__}: {str(exc)[:200]}"
+        st.rerun()
+    ss.son_husnu = result  # Prompt Lab: araç izi
+    ss.pop("son_hata", None)
+    st.rerun()
 
 
 # ------------------------------------------------------------------ suçlama
@@ -392,7 +416,7 @@ def main() -> None:
     with tabs[3]:
         search_tab(state)
     with tabs[4]:
-        husnu_tab()
+        husnu_tab(state)
 
 
 main()

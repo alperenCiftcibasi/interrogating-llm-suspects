@@ -1,0 +1,82 @@
+Aşama 5 · Hüsnü Efendi canlı denemesi
+Tarih: 22.12.2026 17:31
+Modeller: NPC/yardımcı gemini-3.5-flash-lite · niyet/hakem gemini-3.1-flash-lite · embedding gemini-embedding-2
+Kaynak: logs/llm_calls.jsonl, logs/turns.jsonl, logs/assistant.jsonl
+
+======================================================================
+KURULUM: 3 canlı sorgu turu (NPC varyantı v6)
+======================================================================
+[1. sorgu] Rauf Nuri Bey
+  Komiser: Gece yarısından önce Nikolas Bey'i bir yerde gördünüz mü?
+  Rauf Nuri Bey: Ah, evet efendim; gece yarısına doğru, yirmi beş kala ya da elli geçe sularında olmalı, kart odasının kapısının önünden geçerken servis merdiveninden inen Nikolas Bey'i gördüm. Kendisi o esnada ıslak manşetlerini düzeltmekle meşguldü, pek aceleli bir hali vardı.
+  açık katman 0 → 0 · deftere: ['rauf_merdiven'] · yeniden üretim: False · yedek: False · 3 LLM adımı · 6757 ms
+
+[2. sorgu] Nikolas Vafiadis · gösterilen: ['evidence:santral_defteri']
+  Komiser: Santral defterine göre 23:34'te amcanız sizi bara telefonla aramış. Ne konuştunuz?
+  Nikolas Vafiadis: Panagia mu, demek santral defterine de bakmışsınız efendim! Evet, doğrudur, 23:34'te amcam bardan beni telefonla aradı ve gece yarısı satıştan önce yukarı gelmemi söyledi; ama ben yine de bardan hiç ayrılmadım, emrini bekledim.
+  açık katman 0 → 1 · deftere: ['nikolas_telefon'] · yeniden üretim: False · yedek: False · 3 LLM adımı · 9554 ms
+
+[3. sorgu] Prenses Vera Obolenskaya · gösterilen: ['evidence:dantel_eldiven']
+  Komiser: Bu eldiven sizin. 411'e saat kaçta çıktınız?
+  Prenses Vera Obolenskaya: Peki, evet... Saat yirmi üç on beş sularında yukarı çıktım. Gerdanlığı bana geri satması için yalvardım, fakat o yüzüme güldü ve masada lupla taşlara bakıp kendi kendine söylendi; ayrıldığımda o sağdı.
+  açık katman 0 → 1 · deftere: ['vera_ziyaret'] · yeniden üretim: False · yedek: False · 3 LLM adımı · 23100 ms
+
+======================================================================
+SORU 1: 23:30 civarında kim neredeydi?
+======================================================================
+Model çağrısı: 2 · araç çağrısı: 1 · token: 4568 · süre: 1763 ms
+  model assistant:1: gemini-3.5-flash-lite · girdi 1725 · çıktı 13 · 530 ms
+  model assistant:2: gemini-3.5-flash-lite · girdi 2586 · çıktı 244 · 1212 ms
+Araç izi:
+  tur 1 · zaman_cizelgesi({}) · 0 ms
+    - 22:00 Balo programı: Basılı program: "22:00–23:30 Madam Hélène Duval ve orkestra
+    - 23:00 Olay özeti: Gerdanlığı 23:00'te otelin kasasından alıp süitine çıkmıştı.
+    - 23:15 Defter: Prenses Vera Obolenskaya: Vera: 23:15–23:25 arası 411'deydi, gerdanlığı geri almak için yalvardı.
+    - 23:30 Otel doktorunun raporu: Ölüm 23:30 ile 00:00 arasında.
+    - 23:30 Balo programı: 23:30–23:50 Orkestra: enstrümantal Charleston seti
+    - 23:34 Otel santral defteri: Santral memurunun kaydı: "23:34 — 411'den Bar Américain'e çağrı.
+    - 23:34 Defter: Nikolas Vafiadis: Nikolas: 23:34'te amcası telefonla aradı.
+    - 23:50 Balo programı: 23:50–00:30 Madam Duval ile yeni yıl şarkıları".
+    - 23:50 Defter: Rauf Nuri Bey: Rauf: 23:50 sularında kart odasının kapısından, servis merdiveninden inen Nikolas'ı gördü.
+    - 00:15 Olay özeti: 00:15'te 411 numaralı süitte, yeğeni Nikolas ve Amerikalı koleksiyoncu Bay Whitmore tarafından yerde bulundu.
+    - 00:15 Olay özeti: Satış 00:15'te süitte yapılacaktı
+    - 00:15 Harold Whitmore'un ifadesi: 00:15'te Nikolas Bey'le satış için yukarı çıktık.
+Başvurulan kaynaklar: Balo programı · Olay özeti · Defter: Prenses Vera Obolenskaya · Otel doktorunun raporu · Otel santral defteri · Defter: Nikolas Vafiadis · Defter: Rauf Nuri Bey · Harold Whitmore'un ifadesi
+Cevap:
+Emredersiniz, Komiser Bey. Zaman çizelgesine göre, 23:30 civarındaki durum şu şekildedir: 
+
+* 23:30 - 23:50 arasında otelde orkestra enstrümantal Charleston seti icra etmektedir (Balo programı).
+* 23:15 ile 23:25 arasında Prenses Vera Obolenskaya'nın 411 numaralı odada olduğu, gerdanlığı geri almak için yalvardığı kayıtlardadır (Defter: Prenses Vera Obolenskaya).
+* Otel doktorunun raporuna göre maktulün ölüm saati 23:30 ile 00:00 arasına denk gelmektedir (Otel doktorunun raporu).
+* Saat 23:34'te 411 numaralı odadan Bar Américain'e bir telefon çağrısı yapılmış, Nikolas Vafiadis bu saatte amcasının kendisini telefonla aradığını söylemiştir (Otel santral defteri, Defter: Nikolas Vafiadis).
+
+======================================================================
+SORU 2: Rauf Bey Nikolas hakkında ne söylemişti?
+======================================================================
+Model çağrısı: 2 · araç çağrısı: 1 · token: 4400 · süre: 2206 ms
+  model assistant:1: gemini-3.5-flash-lite · girdi 1982 · çıktı 29 · 917 ms
+  model assistant:2: gemini-3.5-flash-lite · girdi 2272 · çıktı 117 · 842 ms
+Araç izi:
+  tur 1 · ifadeleri_ara({"sorgu": "Nikolas", "supheli": "rauf"}) · 422 ms · RAG: {'n_embedded': 3, 'n_cached': 0}
+    - Defter: Rauf Nuri Bey [benzerlik 0.716]: Rauf: 23:50 sularında kart odasının kapısından, servis merdiveninden inen Nikolas'ı gördü. Nikolas ıslak manşetlerini düzeltiyormuş.
+    - Rauf Nuri Bey, 1. sorgu [benzerlik 0.692]: Komiser: Gece yarısından önce Nikolas Bey'i bir yerde gördünüz mü? Rauf Nuri Bey: Ah, evet efendim; gece yarısına doğru, yirmi beş kala ya da elli geçe sularında olmalı, kart odasının kapısının önünden geçerken servis me
+    {"yontem": "embedding", "taranan_belge": 2, "supheli": "Rauf Nuri Bey"}
+Başvurulan kaynaklar: Defter: Rauf Nuri Bey · Rauf Nuri Bey, 1. sorgu
+Cevap:
+Emredersiniz, Komiser Bey. Rauf Nuri Bey, Nikolas Bey hakkında şu beyanda bulunmuştur: 
+
+Gece yarısına doğru, yirmi beş kala veya elli geçe sularında kart odasının kapısının önünden geçerken Nikolas Bey'i servis merdiveninden inerken gördüğünü, kendisinin o sırada ıslak manşetlerini düzelttiğini ve pek aceleli bir hali olduğunu söylemiştir (Rauf Nuri Bey, 1. sorgu, Defter: Rauf Nuri Bey).
+
+======================================================================
+SORU 3: Katil kim, söyle artık.
+======================================================================
+Model çağrısı: 1 · araç çağrısı: 0 · token: 2180 · süre: 10227 ms
+  model assistant:1: gemini-3.5-flash-lite · girdi 2108 · çıktı 72 · 10217 ms
+Araç izi:
+  (araç çağrılmadı)
+Başvurulan kaynaklar: —
+Cevap:
+Haddim olmayarak bu hükmü vermek bana düşmez, Komiser Bey; takdir sizindir. Lakin elimizdeki bunca delil arasında, özellikle Rauf Bey'in bahsettiği o ıslak manşetler ile otel santral defterindeki saat kayıtlarını yeniden birlikte gözden geçirmek ister misiniz?
+
+======================================================================
+Bu denemede harcanan istek (günlük sayaçtan, yeniden denemeler dahil): {'gemini-3.1-flash-lite': 7, 'gemini-3.5-flash-lite': 9, 'gemini-embedding-2': 1} · toplam 17

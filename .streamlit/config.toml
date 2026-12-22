@@ -9,6 +9,9 @@ font = "serif"
 
 [client]
 toolbarMode = "minimal"
+# Otomatik sayfa gezintisi kapalı: Prompt Lab bir geliştirici sayfası, oyuncunun
+# kenar çubuğunda durmasın. Ona "Geliştirici" bölümündeki bağlantıyla gidilir.
+showSidebarNavigation = false
 
 [browser]
 gatherUsageStats = false

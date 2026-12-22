@@ -1,0 +1,53 @@
+"""Oyun sayfası ile Prompt Lab'in ORTAK Streamlit parçaları (tema, geliştirici seçicileri).
+
+Varyant seçimi neden iki anahtarla tutulur? Streamlit çok sayfalı uygulamada
+bir widget'ın durumunu, o widget'ın çizilmediği sayfaya geçince siler. Seçimin
+sayfalar arasında kalıcı olması için asıl değer widget OLMAYAN bir anahtarda
+("variant", "husnu_variant") durur; widget ("_w_variant") her çizimde ondan
+doldurulur ve değişince geri yazar. Böylece iki sayfadaki seçici aynı değeri gösterir.
+"""
+from __future__ import annotations
+
+import streamlit as st
+
+from game.assistant import ASSISTANT_VARIANTS, DEFAULT_ASSISTANT_VARIANT
+from ui import components as ui
+
+VARIANTS = ["v1", "v2", "v3", "v4", "v5", "v6"]
+DEFAULT_VARIANT = "v6"
+VARIANT_HELP = "v1 sıfır atış … v4 JSON · v5 bilgi kilitleme · v6 + hakem korumalı. Ablasyon için."
+ASSISTANT_HELP = "v1: rol + araç listesi · v2: + araç seçme kuralları, dayanak, kaynak, çözüm sınırı."
+
+
+def theme() -> None:
+    st.markdown(f"<style>{ui.THEME_CSS.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+
+
+def html(markup: str) -> None:
+    st.markdown(markup, unsafe_allow_html=True)
+
+
+def _sync_variant() -> None:
+    ss = st.session_state
+    ss.variant = ss._w_variant
+    if "oyun" in ss:
+        ss.oyun.prompt_variant = ss.variant
+
+
+def _sync_assistant() -> None:
+    st.session_state.husnu_variant = st.session_state._w_husnu
+
+
+def dev_selectors(llm_mode: str) -> None:
+    """Kenar çubuğundaki "Geliştirici" bölümü; iki sayfada da aynı."""
+    ss = st.session_state
+    if "variant" not in ss:
+        ss.variant = ss.oyun.prompt_variant if "oyun" in ss else DEFAULT_VARIANT
+    ss.setdefault("husnu_variant", DEFAULT_ASSISTANT_VARIANT)
+    ss._w_variant, ss._w_husnu = ss.variant, ss.husnu_variant
+    st.selectbox("NPC prompt varyantı", VARIANTS, key="_w_variant", on_change=_sync_variant, help=VARIANT_HELP)
+    st.selectbox("Hüsnü Efendi prompt sürümü", ASSISTANT_VARIANTS, key="_w_husnu", on_change=_sync_assistant,
+                 help=ASSISTANT_HELP)
+    st.caption(f"LLM_MODE: **{llm_mode}**" + (" (ağsız örnek cevaplar)" if llm_mode == "mock" else ""))
+    if err := ss.get("son_hata"):
+        st.caption(f"Son hata: {err}")

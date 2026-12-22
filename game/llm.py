@@ -222,6 +222,23 @@ DEFAULT_MAX_OUTPUT: dict[str, int] = {
 }
 
 
+# Embedding boyutu. gemini-embedding-2 varsayılanı 3072; belge 768'i öneriyor ve
+# kesilmiş boyutları kendisi yeniden normalize ediyor. Birkaç yüz kısa tutanak
+# parçası için 768 yeterli; disk önbelleği 4 kat küçük kalır.
+DEFAULT_EMBED_DIMS = 768
+
+
+def embed_dims() -> int:
+    raw = _env("EMBED_DIMS")
+    try:
+        n = int(raw) if raw else DEFAULT_EMBED_DIMS
+    except ValueError as exc:
+        raise LLMError(f"EMBED_DIMS bir tam sayı olmalı, '{raw}' verildi.") from exc
+    if not 128 <= n <= 3072:
+        raise LLMError(f"EMBED_DIMS 128–3072 arasında olmalı, {n} verildi.")
+    return n
+
+
 def max_output_for(role: str) -> int | None:
     env_name = MAX_OUTPUT_ENV.get(role)
     if env_name is None:
@@ -532,6 +549,11 @@ class LLMResult:
     parse_error: str | None = None
     finish_reason: str | None = None
     function_calls: list[types.FunctionCall] = field(default_factory=list)
+    # Modelin cevabı, API'den geldiği hâliyle (araç çağrısı parçaları dahil).
+    # Araç döngüsünde konuşmaya BU nesne eklenir, yeniden kurulmuş bir kopyası
+    # değil: Gemini 3 araç çağrısı parçalarına "thought_signature" koyar ve bir
+    # sonraki istekte aynen geri ister (game/assistant.py).
+    model_content: types.Content | None = None
     # Modele gerçekten giden istek (yedek yollar uygulanmış hâli). Prompt Lab
     # "bu turda modelin gördüğü prompt"u buradan gösterir.
     sent_system: str | None = None
@@ -544,6 +566,7 @@ class _RawResponse:
     usage: Usage
     function_calls: list[types.FunctionCall]
     finish_reason: str | None = None  # "MAX_TOKENS" → çıktı sınırda kesildi
+    model_content: types.Content | None = None
 
 
 @dataclass
@@ -555,6 +578,7 @@ class MockRequest:
     contents: list[types.Content]
     schema: type[BaseModel] | None
     tools: list[types.Tool] | None
+    tool_mode: str | None = None  # "NONE" → araç çağırması yasak (döngünün son çağrısı)
 
 
 # =====================================================================
@@ -729,11 +753,16 @@ class _LiveBackend:
         if resp.candidates and resp.candidates[0].finish_reason is not None:
             fr = resp.candidates[0].finish_reason
             finish = getattr(fr, "name", None) or str(fr)
+        content = resp.candidates[0].content if resp.candidates else None
         return _RawResponse(text=text, usage=usage, function_calls=list(resp.function_calls or []),
-                            finish_reason=finish)
+                            finish_reason=finish, model_content=content)
 
-    def embed(self, model: str, texts: list[str]) -> list[list[float]]:
-        resp = self.client.models.embed_content(model=model, contents=texts)
+    def embed(self, model: str, texts: list[str], dims: int | None = None) -> list[list[float]]:
+        # Her metin AYRI bir Content: gemini-embedding-2 tek Content içindeki
+        # birden çok parçayı TEK bir vektörde birleştirir (belge, 19.12.2026).
+        contents = [types.Content(parts=[types.Part(text=t)]) for t in texts]
+        cfg = types.EmbedContentConfig(output_dimensionality=dims) if dims else None
+        resp = self.client.models.embed_content(model=model, contents=contents, config=cfg)
         return [list(e.values or []) for e in resp.embeddings or []]
 
     def list_models(self) -> list[types.Model]:
@@ -753,6 +782,12 @@ class _MockBackend:
             out = mock_example(req.schema)
         else:
             out = f"(mock) {req.role} cevabı."
+        if isinstance(out, list) and out and all(isinstance(x, types.FunctionCall) for x in out):
+            # Mock araç çağrısı: canlı API'nin döndürdüğü biçimde (model turu + çağrılar).
+            p_tok = estimate_tokens((req.system or "") + _contents_text(contents))
+            content = types.Content(role="model", parts=[types.Part(function_call=fc) for fc in out])
+            return _RawResponse(text="", usage=Usage(p_tok, 10, 0, p_tok + 10), function_calls=list(out),
+                                finish_reason="STOP", model_content=content)
         if isinstance(out, BaseModel):
             text = out.model_dump_json()
         elif isinstance(out, dict):
@@ -761,9 +796,10 @@ class _MockBackend:
             text = str(out)
         p_tok = estimate_tokens((req.system or "") + _contents_text(contents))
         o_tok = estimate_tokens(text)
-        return _RawResponse(text=text, usage=Usage(p_tok, o_tok, 0, p_tok + o_tok), function_calls=[])
+        return _RawResponse(text=text, usage=Usage(p_tok, o_tok, 0, p_tok + o_tok), function_calls=[],
+                            finish_reason="STOP", model_content=model_turn(text))
 
-    def embed(self, model: str, texts: list[str]) -> list[list[float]]:
+    def embed(self, model: str, texts: list[str], dims: int | None = None) -> list[list[float]]:
         # Deterministik sahte vektörler: aynı metin hep aynı vektörü alır,
         # böylece RAG kodu mock modda da tutarlı sonuç verir.
         vecs = []
@@ -864,6 +900,7 @@ class LLMClient:
                        contents: list[types.Content], schema: type[BaseModel] | None,
                        tools: list[types.Tool] | None, temperature: float | None,
                        max_output_tokens: int | None, thinking_level: str | None,
+                       tool_mode: str | None = None,
                        ) -> tuple[str | None, list[types.Content], types.GenerateContentConfig, list[str]]:
         """Modelin yeteneklerine göre isteği kurar; gerekirse yedek yolları uygular."""
         fallbacks: list[str] = []
@@ -906,6 +943,11 @@ class LLMClient:
             cfg["response_json_schema"] = schema.model_json_schema()
         if tools:
             cfg["tools"] = tools
+            if tool_mode:
+                # "NONE": araçlar tanımlı kalır (geçmişte araç çağrıları var) ama
+                # model bu çağrıda araç ÇAĞIRAMAZ, metinle cevap vermek zorunda.
+                cfg["tool_config"] = types.ToolConfig(
+                    function_calling_config=types.FunctionCallingConfig(mode=tool_mode))
         # Otomatik fonksiyon çağırma (AFC) her zaman KAPALI: araç döngüsünü
         # assistant.py elle yürütür ki her adım loglanıp Prompt Lab'de
         # gösterilebilsin (PLAN.md §2). SDK'nın kendi döngüsü bu izi gizlerdi.
@@ -916,7 +958,8 @@ class LLMClient:
     # -------------------------------------------------------------- üretim
     def generate(self, *, role: str, contents: Contents, system: str | None = None,
                  model: str | None = None, schema: type[BaseModel] | None = None,
-                 tools: list[types.Tool] | None = None, temperature: float | None = 0.7,
+                 tools: list[types.Tool] | None = None, tool_mode: str | None = None,
+                 temperature: float | None = 0.7,
                  max_output_tokens: int | None = None, thinking_level: str | None = None,
                  prompt_id: str | None = None,
                  capabilities_override: ModelCapabilities | None = None,
@@ -946,8 +989,10 @@ class LLMClient:
 
         sent_system, sent_contents, config, fallbacks = self._build_request(
             model=model, caps=caps, system=system, contents=norm, schema=schema, tools=tools,
-            temperature=temperature, max_output_tokens=max_output_tokens, thinking_level=level)
-        req = MockRequest(role=role, model=model, system=system, contents=norm, schema=schema, tools=tools)
+            temperature=temperature, max_output_tokens=max_output_tokens, thinking_level=level,
+            tool_mode=tool_mode)
+        req = MockRequest(role=role, model=model, system=system, contents=norm, schema=schema, tools=tools,
+                          tool_mode=tool_mode)
         est = estimate_tokens((sent_system or "") + _contents_text(sent_contents)) + (max_output_tokens or 512)
 
         record: dict[str, Any] = {
@@ -956,7 +1001,7 @@ class LLMClient:
             "schema": schema.__name__ if schema else None,
             "tools": [d.name for t in tools or [] for d in t.function_declarations or []] or None,
             "thinking_level": level, "temperature": temperature, "fallbacks": fallbacks,
-            "deadline_s": budget,
+            "deadline_s": budget, "tool_mode": tool_mode,
         }
 
         def deadline_error(attempts: int, last_error: str | None) -> CallDeadlineError:
@@ -1030,7 +1075,7 @@ class LLMClient:
             latency_ms=latency_ms, total_ms=total_ms, attempts=attempt, mode=self.mode,
             thinking_level=level,
             fallbacks=fallbacks, function_calls=raw.function_calls,
-            sent_system=sent_system, sent_contents=sent_contents,
+            sent_system=sent_system, sent_contents=sent_contents, model_content=raw.model_content,
         )
         result.finish_reason = raw.finish_reason
         if schema is not None:
@@ -1085,18 +1130,44 @@ class LLMClient:
         return result
 
     # ------------------------------------------------------------ embedding
-    def embed(self, texts: list[str], *, role: str = "embed", model: str | None = None) -> list[list[float]]:
+    def embed(self, texts: list[str], *, role: str = "embed", model: str | None = None,
+              dims: int | None = None) -> list[list[float]]:
+        """Metinleri tek istekte (toplu) gömer. 429/5xx'te generate ile aynı
+        üstel geri çekilme; her deneme günlük sayaçtan düşer (kural 4).
+        Görev öneki (sorgu/belge) çağıranın işidir: game/rag.py."""
         model = model or model_for(role)
+        dims = dims if dims is not None else embed_dims()
         limits = limits_for(model)
         est = sum(estimate_tokens(t) for t in texts)
         t0 = time.perf_counter()
-        if self.mode == "live":
-            event = self.limiter.acquire(model, limits, est)
-            self.quota.consume(model, limits.rpd)
-        vecs = self.backend.embed(model, texts)
-        self._write_log({"ts": datetime.now(IST).isoformat(timespec="seconds"), "mode": self.mode,
-                         "role": role, "model": model, "status": "ok", "attempts": 1,
-                         "n_texts": len(texts), "est_tokens": est,
+        record = {"ts": datetime.now(IST).isoformat(timespec="seconds"), "mode": self.mode,
+                  "role": role, "model": model, "n_texts": len(texts), "est_tokens": est, "dims": dims}
+        attempt = 0
+        while True:
+            attempt += 1
+            event = None
+            if self.mode == "live":
+                event = self.limiter.acquire(model, limits, est)
+                self.quota.consume(model, limits.rpd)
+            try:
+                vecs = self.backend.embed(model, texts, dims)
+                break
+            except Exception as exc:  # noqa: BLE001
+                if event is not None:
+                    self.limiter.settle(event, est)
+                if _is_daily_quota_error(exc):
+                    self.quota.mark_exhausted(model, limits.rpd)
+                    self._write_log({**record, "status": "quota", "attempts": attempt, "error": str(exc)[:500]})
+                    raise QuotaExceededError(f"Google {model} için günlük kotanın bittiğini bildirdi.") from exc
+                if _is_retryable(exc) and attempt < self.max_attempts:
+                    self._sleep(backoff_delay(attempt, exc))
+                    continue
+                self._write_log({**record, "status": "error", "attempts": attempt,
+                                 "error": f"{type(exc).__name__}: {str(exc)[:500]}"})
+                raise LLMError(f"{model} embedding çağrısı başarısız ({attempt} deneme): {exc}") from exc
+        if len(vecs) != len(texts):
+            raise LLMError(f"{model} {len(texts)} metin için {len(vecs)} vektör döndürdü.")
+        self._write_log({**record, "status": "ok", "attempts": attempt,
                          "latency_ms": int((time.perf_counter() - t0) * 1000)})
         return vecs
 

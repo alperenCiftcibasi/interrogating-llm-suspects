@@ -99,6 +99,7 @@ class TurnResult:
     refs_rejected: list[str] = field(default_factory=list)      # elde olmayan / uydurma atıflar
     refs_presented: list[str] = field(default_factory=list)     # butonla ∪ niyetten
     new_layers: list[int] = field(default_factory=list)
+    level_before: int = 0                  # Prompt Lab: açık katman önce → sonra
     unlocked_level: int = 0
     reply: NpcReply | None = None
     judge: JudgeResult | None = None       # gerekçe burada ve logda kalır, NPC'ye gitmez
@@ -129,8 +130,20 @@ class TurnResult:
 
 
 # ------------------------------------------------------------------ yardımcılar
+def _part_text(p: Any) -> str:
+    if p.text:
+        return p.text
+    if p.function_call:  # yardımcı döngüsü: modelin araç isteği
+        return f"→ {p.function_call.name}({json.dumps(p.function_call.args or {}, ensure_ascii=False)})"
+    if p.function_response:  # kodun araç sonucu
+        return (f"← {p.function_response.name}: "
+                f"{json.dumps(p.function_response.response or {}, ensure_ascii=False)}")
+    return ""
+
+
 def _contents_dump(contents: list) -> list[dict[str, str]]:
-    return [{"role": c.role, "text": "".join(p.text or "" for p in c.parts or [])} for c in contents]
+    return [{"role": c.role, "text": "\n".join(t for t in (_part_text(p) for p in c.parts or []) if t)}
+            for c in contents]
 
 
 def _step(name: str, prompt: RenderedPrompt, system: str | None, contents: list,
@@ -273,6 +286,7 @@ def _run_steps(llm: LLMClient, state: GameState, suspect_id: str, message: str,
     turn.refs_presented = list(dict.fromkeys(attached + turn.refs_from_intent))
 
     # [2] durum motoru: kilidi kod açar
+    turn.level_before = state.suspect_state(suspect_id).unlocked_level
     if turn.refs_presented:
         turn.new_layers = state.present(suspect_id, turn.refs_presented)
     turn.unlocked_level = state.suspect_state(suspect_id).unlocked_level
