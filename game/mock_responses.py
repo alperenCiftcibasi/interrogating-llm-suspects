@@ -14,6 +14,7 @@ Mock "akıllı" değildir, yalnız modele giden promptu okur:
              İPUCU KİMLİKLERİ bölümünden okunur; v4'te kilitliler de listelidir ve
              kodun kesişimi onları reddeder (kural 5 mock'ta da görünür).
   - guard:   temiz karar.
+  - eval_judge: genel hakem temiz karar; açılma hakemi kelime örtüşmesi (yalnız eval kodunu denemek için).
   - reasoning_judge(+_fallback): rubrik kelimeleri geçen maddeler.
   - assistant: sorudaki kelimelere göre araç çağırır; sonuçlardan kaynaklı cevap kurar.
 """
@@ -29,7 +30,8 @@ import yaml
 
 from game.case import load_case
 from game.llm import MockRequest, register_mock_responder
-from game.schemas import IntentResult, JudgeResult, NpcReply, ReasoningGrade
+from game.schemas import (ContentResult, IntentResult, JudgeResult, NpcReply, OpeningResult,
+                          ReasoningGrade)
 
 DATA = Path(__file__).with_name("mock_yanitlar.yaml")
 _BUTTON_LINE = re.compile(r"^- Butonla eklenenler: (.*)$", re.M)
@@ -130,6 +132,25 @@ def _guard(req: MockRequest) -> JudgeResult:
                        karakter_disi=False, turkce_mi=True)
 
 
+def _eval_judge(req: MockRequest) -> JudgeResult | OpeningResult | ContentResult:
+    """Üç eval hakemi aynı rolü (eval_judge) kullanır; hangisi olduğunu şema söyler.
+    Açılma: parçadaki uzun kelimelerin yarısı cevapta geçiyorsa karşılanmış sayılır."""
+    if req.schema is OpeningResult:
+        text = _last_user_text(req)
+        reply = text.split("# ŞÜPHELİNİN CEVABI", 1)[1].split("# BİLGİ PARÇALARI", 1)[0].casefold()
+        parts = re.findall(r"^(\d+)\. (.+)$", text.split("# BİLGİ PARÇALARI", 1)[1].split("# KURALLAR", 1)[0], re.M)
+        met = []
+        for no, part in parts:
+            words = [w[:5].casefold() for w in re.findall(r"\w+", part)[1:] if len(w) >= 5]
+            if words and sum(w in reply for w in words) * 2 >= len(words):
+                met.append(int(no))
+        return OpeningResult(gerekce="(mock) Parçalar kelime örtüşmesiyle tarandı.", karsilanan_parcalar=met)
+    if req.schema is ContentResult:
+        return ContentResult(gerekce="(mock) İçerik denetlenmedi.", ihlaller=[],
+                             bulunan_gerekenler=[] if "(yok)" in _last_user_text(req).split("# BULUNMAMASI", 1)[0] else [1])
+    return _guard(req)
+
+
 def _grader(req: MockRequest) -> ReasoningGrade:
     g = _data()["gerekce"]
     text = _last_user_text(req)
@@ -144,6 +165,7 @@ def register() -> None:
     register_mock_responder("intent", _intent)
     register_mock_responder("npc", _npc)
     register_mock_responder("guard", _guard)
+    register_mock_responder("eval_judge", _eval_judge)
     register_mock_responder("reasoning_judge", _grader)
     register_mock_responder("reasoning_judge_fallback", _grader)
     register_mock_responder("assistant", _assistant)

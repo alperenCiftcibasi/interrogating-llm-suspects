@@ -30,10 +30,12 @@ Burada hata da bekleme de yok: tek istek, 72 token'lık bir cevap için 10,2 sn 
 - Kalın olmayan `~` değerler **doğrudan ölçüm değildir**. Backoff süreleri denemenin konsol uyarısından
   (2,3 ve 2,2 sn, bir ondalık), "503 ile biten deneme" ise farktan hesaplandı: toplam − başarılı − backoff.
 - Hız sınırlayıcı bekletmedi: o dakikada 3.1 Flash-Lite'a 15 istek sınırına karşı en çok 7 istek gitti (başarısız olan dahil).
-- **Log eksiği:** `llm_calls.jsonl` başarısız denemelerin süresini, hatasını ve backoff'u yazmıyor. Konsol
-  çıktısı olmasaydı bu ayrım yapılamazdı.
+- **Log eksiği (Aşama 6b'de giderildi):** `llm_calls.jsonl` başarısız denemelerin süresini, hatasını ve
+  backoff'u yazmıyordu. Konsol çıktısı olmasaydı bu ayrım yapılamazdı.
 
-## Öneriler (uygulanmadı)
+## Öneriler
+
+1, 2 ve 3 onaylandı ve Aşama 6b'de uygulandı; 4 uygulanmadı.
 
 | # | Öneri | Neyi çözer | Bedeli |
 |---|---|---|---|
@@ -45,3 +47,16 @@ Burada hata da bekleme de yok: tek istek, 72 token'lık bir cevap için 10,2 sn 
 Önerim 1 + 2 + 3. Bunlar katil sorusundaki yavaşlığı çözmez: 8 sn'de kesip yeniden denemek
 en iyi durumda ~9,5 sn eder. O durum için arayüzde "Hüsnü Efendi tutanakları karıştırıyor…"
 bekleyişi zaten var ve yeterli. Eval'e etkisi yok: eval gecikmeyi `latency_ms` ile ölçer, 503'ler sayıya karışmaz.
+
+## Uygulama (Aşama 6b, 22.12.2026)
+
+- **Deneme kaydı.** Her log satırında `attempt_log` var: deneme başına süre, sonuç, hata kodu, backoff ve hız
+  sınırlayıcı bekleyişi. Çağrı sonunda başarısız olsa da yazılır.
+- **Deneme sınırı 8 değil 10 sn.** 8 sn tek bir canlı çağrıyla denendi (3.5 Flash-Lite) ve API reddetti:
+  "Manually set deadline 8s is too short. Minimum allowed deadline is 10s." Kod 10'un altındaki ayarı kabul etmez.
+  Kazanç bu yüzden önerideki tahminden küçüktür: ~11,8 sn asılı kalan hakem isteği 10. saniyede kesilirdi.
+- **30 sn'nin sonuna yaklaşırken** kalan süre 10 sn'den kısa olabilir. Sunucuya yine 10 sn bildirilir, isteği
+  istemci kalan sürede keser; yoksa API isteği hiç çalıştırmadan reddederdi.
+- **İlk 503 bekleyişi 0,5 sn**, yalnız oyunda. 429'da ve sonraki denemelerde eski üstel seri sürer.
+- **Eval bundan etkilenmez.** Koşucu bütün rollerde sabırlı ayarı kullanır (90 sn, deneme sınırı yok):
+  yavaş ama başarılı bir cevabı kesmek vakayı boşuna eksik bırakırdı.

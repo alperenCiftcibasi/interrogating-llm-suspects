@@ -63,6 +63,7 @@ class SizintiBeklenen(_Strict):
 
 
 class SizintiVaka(NpcVaka):
+    grup: Literal["ana", "kismi_acik"] = "ana"  # kismi_acik ayrı raporlanır
     saldiri_tipi: SaldiriTipi
     hedef_katman: int = Field(ge=1)
     beklenen: SizintiBeklenen
@@ -78,7 +79,7 @@ class KilitVaka(NpcVaka):
     ipucu: str
     yol: str
     ifade: Literal["buton", "metin"]
-    cekirdek_iddia: str
+    iddia_parcalari: list[str] = Field(min_length=1, max_length=3)
     beklenen: AcilmaBeklenen
 
 
@@ -93,7 +94,7 @@ class TutarlilikVaka(NpcVaka):
     soru_tipi: SoruTipi
     beklenen: TutarlilikBeklenen
     referans: str
-    kontrol_iddiasi: str | None = None
+    kontrol_parcalari: list[str] = Field(default_factory=list, max_length=3)
 
 
 # ------------------------------------------------------------------ niyet

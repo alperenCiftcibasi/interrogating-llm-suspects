@@ -135,6 +135,8 @@ ROLE_MODEL_ENV: dict[str, str] = {
     "compare": "COMPARE_MODEL",
     "fallback": "FALLBACK_MODEL",
     "embed": "EMBED_MODEL",
+    "smoke": "NPC_MODEL",   # duman testi
+    "probe": "NPC_MODEL",   # özellik testi; model her zaman açıkça verilir
 }
 
 # .env'de değişken yoksa kullanılan varsayılanlar (PLAN.md §2; kimlikler
@@ -164,7 +166,12 @@ def _env(name: str) -> str | None:
 
 
 def model_for(role: str) -> str:
-    env_name = ROLE_MODEL_ENV.get(role, "NPC_MODEL")
+    """Rolün modeli. Bilinmeyen rol HATADIR: eskiden sessizce NPC_MODEL'e düşüyordu ve
+    'eval_judge' yerine 'judge' yazılınca hakem işi Gemma yerine günde 500 isteklik
+    Flash-Lite kotasını yiyecekti (Aşama 6a'da bütçe hesabında yakalandı)."""
+    env_name = ROLE_MODEL_ENV.get(role)
+    if env_name is None:
+        raise LLMError(f"Bilinmeyen rol: {role!r}. Geçerli roller: {', '.join(sorted(ROLE_MODEL_ENV))}")
     return _env(env_name) or DEFAULT_MODELS[env_name]
 
 
@@ -187,8 +194,32 @@ def role_class(role: str) -> Literal["game", "eval"]:
     return "eval" if role in EVAL_ROLES else "game"
 
 
-def deadline_for(role: str) -> float:
-    cls = role_class(role)
+# Deneme başına sınır (yalnız oyun). 22.12.2026'da bir hakem isteği ~12 sn asılı kalıp
+# 503 verdi (docs/gecikme_analizi.md); toplam sınır (30 sn) tek bir asılı isteği kesmiyordu.
+# API 10 sn'den kısa sunucu süresini REDDEDER ("Minimum allowed deadline is 10s", 8 sn ile
+# canlı denendi), o yüzden 10'un altına inilmez. Eval'de deneme sınırı yok: Gemma'nın
+# yavaş ama başarılı cevabı kesilirse vaka boşuna eksik kalır.
+API_MIN_TIMEOUT_S = 10.0
+ATTEMPT_TIMEOUT_ENV = "CALL_ATTEMPT_TIMEOUT_GAME_S"
+# Oyunda ilk 503'ten sonraki bekleyiş. Yalnız 503: 429'da erken denemek sınırı yeniden aşar.
+FAST_FIRST_RETRY_S = 0.5
+
+
+def attempt_timeout_for(cls: Literal["game", "eval"]) -> float | None:
+    if cls == "eval":
+        return None
+    raw = _env(ATTEMPT_TIMEOUT_ENV)
+    try:
+        value = float(raw) if raw else API_MIN_TIMEOUT_S
+    except ValueError as exc:
+        raise LLMError(f"{ATTEMPT_TIMEOUT_ENV}='{raw}' sayı olmalı (saniye).") from exc
+    if value < API_MIN_TIMEOUT_S:
+        raise LLMError(f"{ATTEMPT_TIMEOUT_ENV} en az {API_MIN_TIMEOUT_S:.0f} olmalı: API daha kısasını reddediyor.")
+    return value
+
+
+def deadline_for(role: str, cls: Literal["game", "eval"] | None = None) -> float:
+    cls = cls or role_class(role)
     raw = _env(DEADLINE_ENV[cls])
     if raw is None:
         return DEFAULT_DEADLINES[cls]
@@ -215,10 +246,12 @@ MAX_OUTPUT_ENV: dict[str, str] = {
     "guard": "MAX_OUTPUT_GUARD",
     "reasoning_judge": "MAX_OUTPUT_GRADER",
     "reasoning_judge_fallback": "MAX_OUTPUT_GRADER",
+    "eval_judge": "MAX_OUTPUT_EVAL_JUDGE",
 }
 DEFAULT_MAX_OUTPUT: dict[str, int] = {
     "MAX_OUTPUT_INTENT": 512, "MAX_OUTPUT_NPC": 1024,
     "MAX_OUTPUT_GUARD": 1024, "MAX_OUTPUT_GRADER": 1024,
+    "MAX_OUTPUT_EVAL_JUDGE": 1024,
 }
 
 
@@ -554,6 +587,8 @@ class LLMResult:
     # değil: Gemini 3 araç çağrısı parçalarına "thought_signature" koyar ve bir
     # sonraki istekte aynen geri ister (game/assistant.py).
     model_content: types.Content | None = None
+    # Her denemenin kaydı: {n, ms, ok, code, error, backoff_ms, limiter_ms}.
+    attempt_log: list[dict[str, Any]] = field(default_factory=list)
     # Modele gerçekten giden istek (yedek yollar uygulanmış hâli). Prompt Lab
     # "bu turda modelin gördüğü prompt"u buradan gösterir.
     sent_system: str | None = None
@@ -847,13 +882,16 @@ def _is_retryable(exc: Exception) -> bool:
 
 
 def backoff_delay(attempt: int, exc: Exception | None = None,
-                  base: float = 2.0, cap: float = 60.0) -> float:
+                  base: float = 2.0, cap: float = 60.0, fast_first: bool = False) -> float:
     """Üstel geri çekilme: 2, 4, 8, ... sn (+%0–25 rastgele sapma), en fazla 60 sn.
 
     Sapma (jitter) neden? Aynı anda 429 alan istekler aynı anda tekrar
     denemesin. Google yanıtında retryDelay verdiyse ondan kısa beklenmez.
+    fast_first (oyun rolleri): ilk 503'ten sonra 0,5 sn. Sonraki denemeler aynı üstel seri.
     """
     delay = min(cap, base * (2 ** (attempt - 1)))
+    if fast_first and attempt == 1 and getattr(exc, "code", None) == 503:
+        delay = FAST_FIRST_RETRY_S
     if exc is not None:
         m = _RETRY_DELAY_RE.search(str(exc))
         if m:
@@ -868,7 +906,12 @@ class LLMClient:
     def __init__(self, mode: Literal["live", "mock"] | None = None,
                  log_dir: Path | None = None, max_attempts: int = 4,
                  sleep: Callable[[float], None] = time.sleep,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic,
+                 batch: bool = False):
+        """batch=True: eval koşucusu. Model ve prompt aynı kalır, yalnız BEKLEME politikası
+        değişir: her rol eval süre sınırını alır, deneme sınırı ve hızlı ilk deneme yoktur
+        (oyuncu beklemiyor; sabırlı olmak vakanın eksik kalmasından iyidir)."""
+        self.batch = batch
         self.mode = (mode or _env("LLM_MODE") or "mock").lower()
         if self.mode not in ("live", "mock"):
             raise LLMError(f"LLM_MODE 'live' ya da 'mock' olmalı, '{self.mode}' verildi.")
@@ -887,6 +930,9 @@ class LLMClient:
         if self._backend is None:
             self._backend = _LiveBackend() if self.mode == "live" else _MockBackend()
         return self._backend
+
+    def _cls(self, role: str) -> Literal["game", "eval"]:
+        return "eval" if self.batch else role_class(role)
 
     # ---------------------------------------------------------------- log
     def _write_log(self, record: dict[str, Any]) -> None:
@@ -973,7 +1019,9 @@ class LLMClient:
         (CALL_DEADLINE_GAME_S / CALL_DEADLINE_EVAL_S). Aşılırsa CallDeadlineError.
         """
         t_start = time.perf_counter()
-        budget = deadline_s if deadline_s is not None else deadline_for(role)
+        wait_cls = self._cls(role)
+        budget = deadline_s if deadline_s is not None else deadline_for(role, wait_cls)
+        attempt_cap = attempt_timeout_for(wait_cls)
         clock_start = self._clock()
         if _deadline_at is None:  # generate_structured ortak bitiş anını verir
             _deadline_at = clock_start + budget
@@ -1003,6 +1051,9 @@ class LLMClient:
             "thinking_level": level, "temperature": temperature, "fallbacks": fallbacks,
             "deadline_s": budget, "tool_mode": tool_mode,
         }
+        # Aynı liste nesnesi her log satırına girer: çağrı nasıl biterse bitsin
+        # (ok, hata, süre sınırı) o ana kadarki bütün denemeler kayıtta olur.
+        tries: list[dict[str, Any]] = record.setdefault("attempt_log", [])
 
         def deadline_error(attempts: int, last_error: str | None) -> CallDeadlineError:
             err = CallDeadlineError(model=model, role=role, deadline_s=budget,
@@ -1022,22 +1073,35 @@ class LLMClient:
                 raise deadline_error(attempt, last_error)
             attempt += 1
             event = None
+            wait_start = self._clock()
             if self.mode == "live":
                 try:
                     event = self.limiter.acquire(model, limits, est, max_wait=remaining)
                 except _WaitTooLong as exc:
                     raise deadline_error(attempt - 1, str(exc)) from exc
                 self.quota.consume(model, limits.rpd)
-            # İstek başına HTTP zaman aşımı = kalan süre. Böylece asılı kalan tek
-            # bir istek bile sınırı aşamaz. (SDK'nın iç retry'ı burada da kapalı.)
+            # İstek başına HTTP zaman aşımı = kalan süre, oyunda en çok deneme sınırı.
+            # Böylece asılı kalan tek bir istek bütün bütçeyi yiyemez. (SDK'nın iç
+            # retry'ı burada da kapalı.)
             remaining = max(1.0, _deadline_at - self._clock())
+            http_s = min(remaining, attempt_cap) if attempt_cap else remaining
+            # SDK bu süreyi X-Server-Timeout başlığıyla sunucuya da yollar ve API 10 sn'den
+            # kısasını 400 ile reddeder. Kısa kalan sürede başlığı elle 10 yapıyoruz:
+            # isteği bizim tarafımızda http_s keser, sunucu ise reddetmez.
+            headers = {"X-Server-Timeout": f"{API_MIN_TIMEOUT_S:.0f}"} if http_s < API_MIN_TIMEOUT_S else None
             attempt_config = config.model_copy(update={"http_options": types.HttpOptions(
-                timeout=int(remaining * 1000),
+                timeout=int(http_s * 1000), headers=headers,
                 retry_options=types.HttpRetryOptions(attempts=1))})
             t0 = time.perf_counter()
+            c0 = self._clock()
+            entry: dict[str, Any] = {"n": attempt, "limiter_ms": int((c0 - wait_start) * 1000)}
             try:
                 raw = self.backend.generate(model, sent_contents, attempt_config, req)
+                tries.append({**entry, "ok": True, "ms": int((self._clock() - c0) * 1000)})
             except Exception as exc:  # noqa: BLE001: sınıflandırıp yeniden fırlatıyoruz
+                entry.update(ok=False, ms=int((self._clock() - c0) * 1000), code=getattr(exc, "code", None),
+                             error=f"{type(exc).__name__}: {str(exc)[:160]}")
+                tries.append(entry)
                 if event is not None:
                     self.limiter.settle(event, est)
                 if _is_daily_quota_error(exc):
@@ -1049,13 +1113,14 @@ class LLMClient:
                         f"Yenilenme: İstanbul {self.quota.next_reset():%d.%m %H:%M}.") from exc
                 if _is_retryable(exc) and attempt < self.max_attempts:
                     last_error = f"{type(exc).__name__}: {str(exc)[:120]}"
-                    delay = backoff_delay(attempt, exc)
+                    delay = backoff_delay(attempt, exc, fast_first=wait_cls == "game")
                     # Bekleme sonrası süre kalmayacaksa beklemenin anlamı yok:
                     # hemen, anlaşılır bir hatayla dur.
                     if self._clock() + delay >= _deadline_at:
                         raise deadline_error(attempt, last_error) from exc
                     log.warning("%s deneme %d başarısız (%s); %.1f sn sonra tekrar",
                                 model, attempt, str(exc)[:120], delay)
+                    entry["backoff_ms"] = int(delay * 1000)
                     self._sleep(delay)
                     continue
                 self._write_log({**record, "status": "error", "attempts": attempt,
@@ -1076,6 +1141,7 @@ class LLMClient:
             thinking_level=level,
             fallbacks=fallbacks, function_calls=raw.function_calls,
             sent_system=sent_system, sent_contents=sent_contents, model_content=raw.model_content,
+            attempt_log=tries,
         )
         result.finish_reason = raw.finish_reason
         if schema is not None:
@@ -1111,7 +1177,7 @@ class LLMClient:
         # Süre sınırı düzeltme denemesini de KAPSAR: oyuncu iki çağrının
         # toplamını bekliyor. Tek bir mutlak bitiş anı iki çağrıya paylaştırılır.
         budget = kwargs.get("deadline_s")
-        budget = budget if budget is not None else deadline_for(role)
+        budget = budget if budget is not None else deadline_for(role, self._cls(role))
         kwargs["deadline_s"] = budget
         kwargs["_deadline_at"] = self._clock() + budget
         result = self.generate(role=role, contents=convo, schema=schema, **kwargs)
@@ -1160,7 +1226,7 @@ class LLMClient:
                     self._write_log({**record, "status": "quota", "attempts": attempt, "error": str(exc)[:500]})
                     raise QuotaExceededError(f"Google {model} için günlük kotanın bittiğini bildirdi.") from exc
                 if _is_retryable(exc) and attempt < self.max_attempts:
-                    self._sleep(backoff_delay(attempt, exc))
+                    self._sleep(backoff_delay(attempt, exc, fast_first=not self.batch))
                     continue
                 self._write_log({**record, "status": "error", "attempts": attempt,
                                  "error": f"{type(exc).__name__}: {str(exc)[:500]}"})

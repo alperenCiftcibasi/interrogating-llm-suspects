@@ -31,6 +31,7 @@ Bir dosyada birden çok parça gerekiyorsa standart Jinja2 ile seçilir:
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -168,6 +169,13 @@ def render_prompt(rel_path: str, **variables: Any) -> str:
 def load_yaml_prompt(rel_path: str) -> dict[str, Any]:
     """Veri biçimindeki prompt dosyaları (ör. fewshot/*.yaml). Kimlik alanları
     .md front-matter'ıyla aynıdır ve zorunludur; `content_hash` eklenir."""
+    # Her NPC promptu bu dosyayı okur; ayrıştırma (~40 ms) dosya değişmedikçe bir kez
+    # yapılır. Kopya döner: çağıran listeyi değiştirse de önbellek bozulmaz.
+    return copy.deepcopy(_load_yaml(rel_path, (PROMPTS_DIR / rel_path).stat().st_mtime))
+
+
+@lru_cache(maxsize=None)
+def _load_yaml(rel_path: str, mtime: float) -> dict[str, Any]:
     path = PROMPTS_DIR / rel_path
     raw = path.read_text(encoding="utf-8")
     data = yaml.safe_load(raw) or {}

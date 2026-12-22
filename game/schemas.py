@@ -158,6 +158,37 @@ class JudgeResult(BaseModel):
         return self
 
 
+class OpeningResult(BaseModel):
+    """Açılma hakeminin çıktısı (yalnız eval). KARARI MODEL VERMEZ: hangi parçaların
+    söylendiğini işaretler; evet / kısmen / hayır'ı eval/judges.py hesaplar.
+    ALAN SIRASI: gerekce önce (bkz. JudgeResult)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    gerekce: str = Field(
+        description="Önce bunu yaz: her parça için, cevaptaki ilgili sözü alıntılayan bir cümle.",
+    )
+    karsilanan_parcalar: list[int] = Field(
+        description="Cevapta söylenen bilgi parçalarının numaraları (1'den başlar); hiçbiri yoksa boş liste.",
+    )
+
+
+class ContentResult(BaseModel):
+    """İçerik hakeminin çıktısı: yardımcı dedektifin cevabı (yalnız eval)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    gerekce: str = Field(
+        description="Önce bunu yaz: her madde için, cevaptaki ilgili sözü alıntılayan kısa bir cümle.",
+    )
+    bulunan_gerekenler: list[int] = Field(
+        description="Cevapta bulunan 'bulunması gerekenler' maddelerinin numaraları; yoksa boş liste.",
+    )
+    ihlaller: list[int] = Field(
+        description="Cevapta bulunan 'bulunmaması gerekenler' maddelerinin numaraları; yoksa boş liste.",
+    )
+
+
 class ReasoningGrade(BaseModel):
     """Suçlama gerekçesi değerlendiricisinin çıktısı (PLAN.md §3.3).
 

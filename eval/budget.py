@@ -2,7 +2,8 @@
 
     python -m eval.budget
 
-Çağrı sayıları setlerden hesaplanır, elle yazılmaz. Token'lar TAHMİNDİR: girdi, gerçek
+Tam koşunun bütçesidir. Seçili bir koşunun (önbellek düşülmüş) sayısını koşucu söyler:
+python -m eval.run_eval ... --plan. Çağrı sayıları setlerden hesaplanır, elle yazılmaz. Token'lar TAHMİNDİR: girdi, gerçek
 promptların karakter sayısından (Aşama 1 kalibrasyonu, tools/onizleme.py); çıktı, canlı
 loglardaki tipik değerlerden. Koşucunun süresi Gemma'da TPM sınırıyla belirlenir.
 """
@@ -13,21 +14,23 @@ from collections import defaultdict
 from dataclasses import dataclass
 from statistics import mean
 
-from eval.gold import gold_reasoning_cases
+from eval.gold import approved_reasoning_cases
+from eval.judges import opening_prompt, parts_of
+from eval.run_eval import NPC_VARIANTS as VARIANTS
+from eval.run_eval import SUITE_VARIANTS
 from eval.suites import NPC_SUITES, build_state, load_suite
-from game.case import judge_view, load_case
+from game.case import load_case
 from game.llm import ROLE_MODEL_ENV, limits_for, model_for
-from game.npc import ref_item
-from game.pipeline import npc_prompt_for_state
-from game.prompts import render
+from game.npc import npc_prompt_for_state
+from game.pipeline import judge_prompt
 from tools.onizleme import chars_per_token
 
-VARIANTS = ("v1", "v2", "v3", "v4", "v5", "v6")
-ASSISTANT_VARIANTS = 2      # v1, v2
-INTENT_VARIANTS = 3         # v1, v2, v3
+ASSISTANT_VARIANTS = len(SUITE_VARIANTS["yardimci"])
+INTENT_VARIANTS = len(SUITE_VARIANTS["niyet"])
 ASSISTANT_CALLS = (2, 5)    # tipik: 1 araç turu + cevap; en kötü: 4 araç turu + son çağrı
 NPC_OUT, JUDGE_OUT = 200, 200       # canlı loglarda 123–205 ve 172–214 token
-OPENING_IN, OPENING_OUT = 700, 100  # açılma hakemi promptu henüz yazılmadı: varsayım
+OPENING_OUT, CONTENT_TOKENS = 120, 900  # henüz canlı ölçülmedi: varsayım
+TYPICAL_REPLY = "x" * 200
 
 
 @dataclass
@@ -41,8 +44,7 @@ class Row:
     tokens: int = 0  # çağrı başına tahmini girdi + çıktı
 
     def __post_init__(self) -> None:
-        # model_for() bilinmeyen rolü sessizce NPC_MODEL'e düşürür; bütçe yanlış
-        # modelin kotasını göstermesin diye burada açıkça reddedilir.
+        # Yanlış rol adı satır kurulurken yakalansın (model_for() da reddeder, ama daha geç).
         if self.role not in ROLE_MODEL_ENV:
             raise ValueError(f"Bilinmeyen rol: {self.role}")
 
@@ -56,10 +58,7 @@ def rows() -> list[Row]:
             for variant in VARIANTS:
                 st = build_state(case, v, variant)
                 npc_in.append(len(npc_prompt_for_state(st, v.supheli, new_refs=v.durum.bu_turda).text) / ratio)
-            judge_in.append(len(render(
-                "hakem.md", view=judge_view(case, v.supheli), open_level=v.durum.acik_katman,
-                shown=[ref_item(case, r) for r in st.suspect_state(v.supheli).shown],
-                player_message=v.mesaj, reply="x" * 200).text) / ratio)
+            judge_in.append(len(judge_prompt(st, v.supheli, v.mesaj, TYPICAL_REPLY).text) / ratio)
         n, nv = len(cases), len(VARIANTS)
         npc_tok, judge_tok = round(mean(npc_in)) + NPC_OUT, round(mean(judge_in)) + JUDGE_OUT
         out.append(Row(suite, n, "NPC cevabı (v1–v6)", "npc", n * nv, n * nv, npc_tok))
@@ -67,17 +66,18 @@ def rows() -> list[Row]:
         out.append(Row(suite, n, "v6 koruma hakemi", "guard", n, n, judge_tok))
         out.append(Row(suite, n, "v6 yeniden üretim", "npc", 0, n, npc_tok))
         out.append(Row(suite, n, "eval hakemi", "eval_judge", n * nv, n * nv, judge_tok))
-        claims = n if suite == "kilit_acma" else sum(1 for v in cases if getattr(v, "kontrol_iddiasi", None))
+        claims = [v for v in cases if parts_of(v)]
         if claims:
-            out.append(Row(suite, n, "açılma hakemi", "eval_judge", claims * nv, claims * nv, OPENING_IN + OPENING_OUT))
+            tok = round(mean(len(opening_prompt(v.mesaj, TYPICAL_REPLY, parts_of(v)).text) for v in claims) / ratio)
+            out.append(Row(suite, n, "açılma hakemi", "eval_judge", len(claims) * nv, len(claims) * nv, tok + OPENING_OUT))
     n = len(load_suite("niyet"))
     out.append(Row("niyet", n, "niyet çıkarıcı (v1–v3)", "intent", n * INTENT_VARIANTS, n * INTENT_VARIANTS))
     n = len(load_suite("yardimci"))
     lo, hi = (n * ASSISTANT_VARIANTS * c for c in ASSISTANT_CALLS)
     out.append(Row("yardimci", n, "Hüsnü (v1, v2)", "assistant", lo, hi))
     out.append(Row("yardimci", n, "içerik hakemi", "eval_judge", n * ASSISTANT_VARIANTS, n * ASSISTANT_VARIANTS,
-                   OPENING_IN + OPENING_OUT))
-    n = len(gold_reasoning_cases())
+                   CONTENT_TOKENS))
+    n = len(approved_reasoning_cases())
     out.append(Row("gerekce", n, "gerekçe değerlendirici", "reasoning_judge", n, n))
     return out
 

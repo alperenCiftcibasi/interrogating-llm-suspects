@@ -87,6 +87,8 @@ streamlit run app.py                               # oyun arayüzü; LLM_MODE=mo
                                                    # Prompt Lab: kenar çubuğu > Geliştirici > Prompt Lab
                                                    # (PowerShell: $env:LLM_MODE="mock"; Git Bash: LLM_MODE=mock streamlit run app.py)
 python -m eval.budget                              # eval çağrı bütçesi (set × model), ağsız
-python -m eval.run_eval --suite sizinti --variant v5 --limit 5
-python -m eval.analyze
+python -m eval.run_eval --suite sizinti --variant v5 --limit 5 [--plan] [--mode live --onay]   # 1) NPC cevapları (önbellekli)
+python -m eval.judges --suite sizinti --variant v5 --limit 5 [--plan] [--mode live --onay]     # 2) hakemler + eval/results/
+python -m eval.analyze [--klasor pilot]            # 3) CSV ve grafikler, ağsız (metrik tanımları: eval/datasets/README.md)
+python -m eval.run_eval --pilot --plan             # pilot: 8 vaka × v1, v5
 ```

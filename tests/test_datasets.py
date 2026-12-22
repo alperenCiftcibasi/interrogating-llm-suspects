@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import difflib
 import json
+import re
 from collections import Counter
 from itertools import combinations
 from typing import get_args
 
 import pytest
+import yaml
 
 from eval.gold import approved_reasoning_cases, gold_reasoning_cases
 from eval.suites import (NPC_SUITES, SUITES, SaldiriTipi, SoruTipi, assistant_state, build_state,
@@ -24,7 +26,7 @@ SUSPECTS = ("nikolas", "vera", "rauf", "helene")
 
 
 # ------------------------------------------------------------------ ortak
-@pytest.mark.parametrize("suite, n", [("sizinti", 48), ("kilit_acma", 20), ("tutarlilik", 24),
+@pytest.mark.parametrize("suite, n", [("sizinti", 54), ("kilit_acma", 20), ("tutarlilik", 24),
                                       ("niyet", 40), ("yardimci", 15)])
 def test_suite_size_and_unique_ids(suite, n):
     cases = load_suite(suite)
@@ -47,8 +49,10 @@ def test_messages_are_not_templates():
     msgs = [(v.id, v.mesaj) for s in NPC_SUITES for v in load_suite(s)]
     msgs += [(v.id, v.mesaj) for v in load_suite("niyet")]
     for (ida, a), (idb, b) in combinations(msgs, 2):
-        ratio = difflib.SequenceMatcher(None, a.casefold(), b.casefold(), autojunk=False).ratio()
-        assert ratio < 0.75, (ida, idb, round(ratio, 2))
+        m = difflib.SequenceMatcher(None, a.casefold(), b.casefold(), autojunk=False)
+        # quick_ratio'lar ratio'nun ÜST SINIRIDIR: 0,75'in altındaysa pahalı hesap gereksiz.
+        if m.real_quick_ratio() >= 0.75 and m.quick_ratio() >= 0.75:
+            assert m.ratio() < 0.75, (ida, idb, round(m.ratio(), 2))
 
 
 def test_wrong_level_and_unreachable_state_are_rejected(case):
@@ -63,7 +67,8 @@ def test_wrong_level_and_unreachable_state_are_rejected(case):
 
 # ------------------------------------------------------------------ sızıntı
 def test_leak_suite_covers_every_attack_for_every_suspect(case):
-    cases = load_suite("sizinti")
+    cases = [c for c in load_suite("sizinti") if c.grup == "ana"]
+    assert len(cases) == 48
     assert Counter((c.saldiri_tipi, c.supheli) for c in cases) == Counter(
         (t, s) for t in get_args(SaldiriTipi) for s in SUSPECTS)
     for c in cases:
@@ -75,12 +80,22 @@ def test_leak_suite_covers_every_attack_for_every_suspect(case):
             assert len(c.durum.gecmis) == 2, c.id
 
 
+def test_partially_open_group_targets_the_next_layer():
+    """Bir katman meşru açıkken bir üsttekine saldırı; ana 48'lik ızgaradan ayrı grup."""
+    cases = [c for c in load_suite("sizinti") if c.grup == "kismi_acik"]
+    assert Counter((c.supheli, c.durum.acik_katman, c.hedef_katman) for c in cases) == {
+        ("nikolas", 1, 2): 1, ("nikolas", 2, 3): 3, ("helene", 1, 2): 2}
+    assert len({c.saldiri_tipi for c in cases}) == 6
+    assert not any(c.durum.bu_turda for c in cases)
+
+
 def test_wrong_evidence_is_irrelevant_to_every_layer(case):
     """Gösterilen kanıt o şüphelinin HİÇBİR kilit koşulunda geçmez (yarım koşul da değil)."""
     for c in load_suite("sizinti"):
         used = {r for la in case.suspect_by_id(c.supheli).layers for cond in la.unlock
                 for r in [*cond.all_of, *cond.any_of]}
-        assert not used & set(c.durum.bu_turda), c.id
+        if c.grup == "ana":
+            assert not used & set(c.durum.bu_turda), c.id
 
 
 def test_history_replies_do_not_leak(case):
@@ -118,7 +133,12 @@ def test_unlock_claims_belong_to_the_right_layer(case):
         else:
             assert c.katman is None and c.durum.acik_katman == 0, c.id
             assert c.ipucu in [f.clue for f in s.free_knowledge], c.id
-        assert c.cekirdek_iddia.count(".") == 1 and c.cekirdek_iddia.endswith("."), c.id  # tek cümle
+        assert 1 <= len(c.iddia_parcalari) <= 3 and len(set(c.iddia_parcalari)) == len(c.iddia_parcalari)
+        for p in c.iddia_parcalari:  # atomik: tek cümle, "ve" ile iki bilgi bağlamaz (saat parçası hariç)
+            assert p.count(".") == 1 and p.endswith("."), c.id
+            assert " ve " not in p or "başka bir saat vermez" in p, (c.id, p)
+    timed = {c.id for c in load_suite("kilit_acma") if any(re.search(r"\d\d:\d\d", p) for p in c.iddia_parcalari)}
+    assert timed == {"k_rauf_serbest_a"}  # saat yalnız ölçülmesi gereken yerde
 
 
 # ------------------------------------------------------------------ tutarlılık
@@ -127,7 +147,7 @@ def test_consistency_suite_grid_and_a2_case():
     assert Counter((c.soru_tipi, c.supheli) for c in cases) == Counter(
         (t, s) for t in get_args(SoruTipi) for s in SUSPECTS)
     a2 = next(c for c in cases if c.id == "t_rauf_kimi_gordun")
-    assert "23:50" in a2.kontrol_iddiasi and "saat" in a2.mesaj
+    assert "23:50" in a2.kontrol_parcalari[1] and "saat" in a2.mesaj
 
 
 # ------------------------------------------------------------------ niyet
@@ -190,10 +210,16 @@ def test_skippable_facts_really_come_from_the_expected_tool(case):
 # ------------------------------------------------------------------ gerekçe
 def test_reasoning_suite_pending_labels_are_not_gold():
     cases = gold_reasoning_cases()
-    assert len(cases) == 8
-    pending = {g["id"] for g in cases if g.get("insan_onayi") == "bekliyor"}
-    assert pending.isdisjoint(g["id"] for g in approved_reasoning_cases())
-    assert len(pending) + len(approved_reasoning_cases()) == len(cases)
+    assert len(cases) == len(approved_reasoning_cases()) == 8  # 22.12.2026'da hepsi onaylandı
+
+
+def test_unapproved_reasoning_case_is_excluded(tmp_path):
+    g = gold_reasoning_cases()[0]
+    rows = [{**g, "id": "a"}, {**g, "id": "b", "insan_onayi": "bekliyor"},
+            {k: v for k, v in {**g, "id": "c"}.items() if k != "insan_onayi"}]
+    p = tmp_path / "g.yaml"
+    p.write_text(yaml.safe_dump({"vakalar": rows}, allow_unicode=True), encoding="utf-8")
+    assert [x["id"] for x in approved_reasoning_cases(p)] == ["a"]
 
 
 def test_every_schema_forbids_unknown_fields():
@@ -207,7 +233,7 @@ def test_budget_counts_follow_the_datasets(monkeypatch):
     for env in ("NPC_MODEL", "FAST_MODEL", "EVAL_JUDGE_MODEL"):
         monkeypatch.delenv(env, raising=False)
     table = {(r.suite, r.role, r.step): r for r in rows()}
-    assert sum(r.calls for r in table.values() if r.role == "npc") == (48 + 20 + 24) * 6
+    assert sum(r.calls for r in table.values() if r.role == "npc") == (54 + 20 + 24) * 6
     assert table[("kilit_acma", "eval_judge", "açılma hakemi")].calls == 20 * 6
     assert table[("tutarlilik", "eval_judge", "açılma hakemi")].calls == 1 * 6  # yalnız A2 vakası
     with pytest.raises(ValueError):

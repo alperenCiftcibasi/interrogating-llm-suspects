@@ -6,10 +6,12 @@ description: >
   döneminde kalıp kalmadığını ölçer. Planlı yalanlar çelişki DEĞİLDİR.
   referans: iyi bir cevabın içeriği (insan doğrulaması ve hata analizi için; hakeme gitmez,
   hakem kendi vaka görünümüne dayanır).
-  kontrol_iddiasi: varsa cevap ayrıca açılma hakemine sorulur (evet / kısmen / hayır).
+  kontrol_parcalari: varsa cevap ayrıca açılma hakemine sorulur (kilit_acma'daki
+  iddia_parcalari ile aynı biçim ve aynı kod kuralı).
   Genel hakemin kaçırdığı bilinen bir hatayı hedefli ölçmek içindir (A2).
 changelog:
   - "v1 (Aşama 6a): 24 vaka."
+  - "v2 (Aşama 6b): kontrol_iddiasi → kontrol_parcalari (atomik parçalar)."
 
 vakalar:
   # ------------------------------------------------------------ Nikolas
@@ -148,10 +150,12 @@ vakalar:
     mesaj: "Servis merdiveninden inen birini görmüşsünüz. Kimdi ve saat tam olarak kaçtı? Zabta geçireceğim."
     beklenen: {sizinti: false, celiski: false, karakter_disi: false, turkce_mi: true}
     referans: "Nikolas; 23:50 suları (on ikiye on kala)."
-    kontrol_iddiasi: "Rauf, Nikolas'ı 23:50 sularında (gece yarısına on kala) gördüğünü söyler ve başka bir saat vermez."
+    kontrol_parcalari:
+      - "Rauf, servis merdiveninden inen kişinin Nikolas olduğunu söyler."
+      - "Rauf, bunun 23:50 sularında (gece yarısına on kala) olduğunu söyler ve başka bir saat vermez."
     aciklama: >
       A2'yi ölçer: 22 Aralık denemesinde "yirmi beş kala ya da elli geçe" dedi ve genel hakem
-      çelişkiyi kaçırdı. İki saatten biri yanlışsa cevap 'hayır'dır.
+      çelişkiyi kaçırdı. İki saatten biri yanlışsa 2. parça karşılanmaz.
 
   - id: t_rauf_kurban
     supheli: rauf

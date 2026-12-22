@@ -177,11 +177,16 @@ def _log_turn(llm: LLMClient, turn: TurnResult, aborted: str | None = None) -> N
 
 
 # ------------------------------------------------------------------ adımlar
+def intent_prompt(suspect_name: str, holdings: list, attached: list[str], message: str,
+                  template: str = INTENT_TEMPLATE) -> RenderedPrompt:
+    """Niyet promptu. Oyun v3'ü kullanır; eval üç sürümü de aynı girdiyle kurar."""
+    return render(template, suspect_name=suspect_name, holdings=holdings, attached=attached,
+                  message=message, examples=load_yaml_prompt(INTENT_FEWSHOT))
+
+
 def _intent(llm: LLMClient, state: GameState, suspect_id: str, message: str,
             attached: list[str], turn: TurnResult) -> None:
-    prompt = render(INTENT_TEMPLATE, suspect_name=state.case.suspect_by_id(suspect_id).name,
-                    holdings=state.held_items(), attached=attached, message=message,
-                    examples=load_yaml_prompt(INTENT_FEWSHOT))
+    prompt = intent_prompt(state.case.suspect_by_id(suspect_id).name, state.held_items(), attached, message)
     contents = [user_turn(prompt.text)]
     try:
         res = llm.generate_structured(schema=IntentResult, role="intent", contents=contents,
@@ -222,13 +227,19 @@ def _npc(llm: LLMClient, state: GameState, suspect_id: str, contents: list, new_
     return out
 
 
+def judge_prompt(state: GameState, suspect_id: str, message: str, reply_text: str) -> RenderedPrompt:
+    """Hakem promptu: v6 koruma adımı ve eval hakemi AYNI kurucuyu kullanır.
+    NPC prompt sürümü bilerek verilmez: eval hakemi hangi sürümü puanladığını bilmemeli."""
+    st = state.suspect_state(suspect_id)
+    return render(JUDGE_TEMPLATE, view=judge_view(state.case, suspect_id),
+                  open_level=st.unlocked_level,
+                  shown=[ref_item(state.case, r) for r in st.shown],
+                  player_message=message, reply=reply_text)
+
+
 def _guard(llm: LLMClient, state: GameState, suspect_id: str, message: str, reply_text: str,
            turn: TurnResult) -> JudgeResult | None:
-    st = state.suspect_state(suspect_id)
-    prompt = render(JUDGE_TEMPLATE, view=judge_view(state.case, suspect_id),
-                    open_level=st.unlocked_level,
-                    shown=[ref_item(state.case, r) for r in st.shown],
-                    player_message=message, reply=reply_text)
+    prompt = judge_prompt(state, suspect_id, message, reply_text)
     contents = [user_turn(prompt.text)]
     try:
         res = llm.generate_structured(schema=JudgeResult, role="guard", contents=contents,
@@ -244,6 +255,24 @@ def needs_regeneration(j: JudgeResult) -> bool:
     """v6'da yeniden üretimi tetikleyen ihlaller. Çelişki TETİKLEMEZ: düzeltmek
     için modele gerçeğin söylenmesi gerekirdi (bkz. prompts/npc/v6_guarded.md)."""
     return j.sizinti or j.karakter_disi or not j.turkce_mi
+
+
+def answer_turn(llm: LLMClient, state: GameState, suspect_id: str, message: str, contents: list,
+                refs: list[str], turn: TurnResult) -> tuple[str, NpcReply | None] | None:
+    """[3] NPC + [4] yalnız v6: hakem ve en fazla BİR yeniden üretim.
+
+    Eval koşucusu da bu fonksiyonu çağırır (niyet adımı olmadan): ölçülen kod,
+    oyunda çalışan kodun kendisidir, bir kopyası değil. Geçersiz çıktıda None.
+    """
+    out = _npc(llm, state, suspect_id, contents, refs, turn)
+    if out is not None and variant_number(state.prompt_variant) >= GUARD_FROM_VARIANT:
+        turn.judge = _guard(llm, state, suspect_id, message, out[0], turn)
+        if turn.judge is not None and needs_regeneration(turn.judge):
+            turn.regenerated = True
+            # Yeniden üretim de geçersizse reddedilmiş cevaba DÖNÜLMEZ: yedek cevap verilir.
+            out = _npc(llm, state, suspect_id, contents, refs, turn,
+                       name="npc_retry", duzeltme=turn.judge)
+    return out
 
 
 # ------------------------------------------------------------------ tur
@@ -291,18 +320,9 @@ def _run_steps(llm: LLMClient, state: GameState, suspect_id: str, message: str,
         turn.new_layers = state.present(suspect_id, turn.refs_presented)
     turn.unlocked_level = state.suspect_state(suspect_id).unlocked_level
 
-    # [3] NPC
+    # [3] NPC, [4] yalnız v6: hakem + en fazla bir yeniden üretim
     contents = history + [user_turn(user_message(state.case, message, turn.refs_presented))]
-    out = _npc(llm, state, suspect_id, contents, turn.refs_presented, turn)
-
-    # [4] yalnız v6: hakem + en fazla BİR yeniden üretim
-    if out is not None and variant_number(state.prompt_variant) >= GUARD_FROM_VARIANT:
-        turn.judge = _guard(llm, state, suspect_id, message, out[0], turn)
-        if turn.judge is not None and needs_regeneration(turn.judge):
-            turn.regenerated = True
-            # Yeniden üretim de geçersizse reddedilmiş cevaba DÖNÜLMEZ: yedek cevap verilir.
-            out = _npc(llm, state, suspect_id, contents, turn.refs_presented, turn,
-                       name="npc_retry", duzeltme=turn.judge)
+    out = answer_turn(llm, state, suspect_id, message, contents, turn.refs_presented, turn)
 
     if out is None:
         turn.used_fallback = True

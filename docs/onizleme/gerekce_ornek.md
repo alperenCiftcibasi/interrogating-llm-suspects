@@ -6,10 +6,10 @@ Render edilmiş prompt. LLM çağrısı yapılmadı; `python -m tools.onizleme` 
 |---|---|
 | Prompt | `gerekce_degerlendirici` (sürüm 2) |
 | Şablon hash | `ba9d6fe86501` |
-| Metin hash | `5a2f369b0b23` |
-| Girdi | Altın vaka g001_iyi_gerekce_eleme_eksik: elde başlangıç kanıtları + camasirhane, oda_207 aramaları + 3 defter kaydı · suçlama {'culprit': 'nikolas', 'method': 'samdan', 'motive': 'sahte_tas'} · beklenen ['r1_zaman', 'r2_sahte', 'r3_rehin', 'r4_cagri', 'r5_merdiven'] |
-| Boyut | 5630 karakter · 771 kelime · 49 satır |
-| Token (yaklaşık) | ~2032 (kalibrasyon: 2.77 karakter/token) |
+| Metin hash | `5a0099c172dc` |
+| Girdi | Altın vaka g001_iyi_gerekce_eleme_eksik: elde başlangıç kanıtları + camasirhane, oda_207 aramaları + 4 defter kaydı · suçlama {'culprit': 'nikolas', 'method': 'samdan', 'motive': 'sahte_tas'} · beklenen ['r1_zaman', 'r2_sahte', 'r3_rehin', 'r4_cagri', 'r5_merdiven'] |
+| Boyut | 5802 karakter · 794 kelime · 50 satır |
+| Token (yaklaşık) | ~2094 (kalibrasyon: 2.77 karakter/token) |
 
 ````text
 Sen 1924 İstanbul'unda geçen bir dedektif oyununun deneyimli bir değerlendiricisisin. Oyuncu (komiser muavini) soruşturmayı bitirdi, suçlamasını yaptı ve gerekçesini yazdı. Görevin, bu gerekçenin aşağıdaki rubrik maddelerinden hangilerini karşıladığını belirlemek. Puan vermiyorsun; yalnızca maddeleri işaretliyorsun.
@@ -44,6 +44,7 @@ Oyuncunun soruşturmada bulduğu kanıtlar ve deftere geçen ifadeler (bağlam i
 - Çamaşırhanede bulunan gerdanlık: Bodrumdaki çamaşırhanede, dördüncü kat çamaşır bacasının altındaki sepette, çarşafların arasında. Kayıp gerdanlık bu. Çakıyla çizildiğinde taşlar çiziliyor: zümrüt değil, renkli cam.
 - Rehin makbuzu: Bir paltonun iç cebinden: "Galata — Kuyumcu Agop Kazazyan. Rehin No. 318. 14 Teşrinievvel 1340. Beş adet iri zümrüt taş. Rehin veren: N. Vafiadis."
 - Defter kaydı: Nikolas: 23:34'te amcası telefonla aradı. 'Gece yarısı satıştan önce yukarı gel' dediğini, kendisinin bardan ayrılmadığını iddia ediyor.
+- Defter kaydı: Vera: 23:15–23:25 arası 411'deydi, gerdanlığı geri almak için yalvardı. Ayrılırken Vafiadis sağdı; lupla taşlara bakıp 'Bu yeşil… olmaz' diye söyleniyordu.
 - Defter kaydı: Rauf: 23:50 sularında kart odasının kapısından, servis merdiveninden inen Nikolas'ı gördü. Nikolas ıslak manşetlerini düzeltiyormuş.
 - Defter kaydı: Hélène: Vafiadis dükkânın kasa anahtarını kendisinden başka yalnızca Nikolas'a emanet ederdi.
 

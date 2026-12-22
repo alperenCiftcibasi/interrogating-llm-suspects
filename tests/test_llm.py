@@ -61,7 +61,7 @@ def test_invalid_output_is_corrected_once_then_raises(client):
     L.register_mock_responder("bozuk", bad)
     try:
         with pytest.raises(L.StructuredOutputError):
-            client.generate_structured(role="bozuk", schema=NpcLike, contents="x")
+            client.generate_structured(role="bozuk", model="mock-model", schema=NpcLike, contents="x")
         assert len(calls) == 2  # ilk deneme + TEK düzeltme, sonsuz döngü yok
         # Düzeltme isteği modelin kötü yanıtını ve hata mesajını içermeli
         last = calls[-1].contents
@@ -75,7 +75,7 @@ def test_correction_succeeds_on_second_try(client):
                                                        paylasilan_ipuclari=[], yalan_mi=True)])
     L.register_mock_responder("duzelir", lambda req: next(answers))
     try:
-        res = client.generate_structured(role="duzelir", schema=NpcLike, contents="x")
+        res = client.generate_structured(role="duzelir", model="mock-model", schema=NpcLike, contents="x")
         assert res.parsed.duygu == "gergin" and "json_correction" in res.fallbacks
     finally:
         L._MOCK_RESPONDERS.pop("duzelir", None)
@@ -305,7 +305,7 @@ def test_max_output_defaults_and_env(monkeypatch):
         monkeypatch.delenv(var, raising=False)
     assert (L.max_output_for("intent"), L.max_output_for("npc"), L.max_output_for("guard"),
             L.max_output_for("reasoning_judge")) == (512, 1024, 1024, 1024)
-    assert L.max_output_for("eval_judge") is None
+    assert L.max_output_for("eval_judge") == 1024 and L.max_output_for("assistant") is None
     monkeypatch.setenv("MAX_OUTPUT_NPC", "800  # yorum")
     assert L.max_output_for("npc") == 800
     monkeypatch.setenv("MAX_OUTPUT_NPC", "çok")
@@ -363,6 +363,7 @@ class SlowFlakyBackend(FlakyBackend):
         super().__init__(failures)
         self.clock, self.call_s = clock, call_s
         self.models, self.timeouts = [], []
+        self.hang_first = False  # ilk istek zaman aşımına kadar asılı kalsın
 
     def generate(self, model, contents, config, req):
         import httpx2
@@ -370,7 +371,8 @@ class SlowFlakyBackend(FlakyBackend):
         self.models.append(model)
         timeout_s = config.http_options.timeout / 1000
         self.timeouts.append(config.http_options.timeout)
-        if self.call_s > timeout_s:
+        hang, self.hang_first = self.hang_first, False
+        if hang or self.call_s > timeout_s:
             self.calls += 1
             self.clock.t += timeout_s
             raise httpx2.ReadTimeout("zaman aşımı")
@@ -415,8 +417,75 @@ def test_eval_role_gets_longer_budget(tmp_path, monkeypatch):
 def test_http_timeout_is_remaining_budget(tmp_path):
     c, _ = _deadline_client(tmp_path, [_api_error(503)], call_s=5)
     c.generate(role="npc", contents="x", deadline_s=30)
+    assert c._backend.timeouts == [10_000, 10_000]  # oyunda deneme sınırı 10 sn
+    c, _ = _deadline_client(tmp_path, [_api_error(503)], call_s=5)
+    c.generate(role="eval_judge", contents="x", deadline_s=30)
     first, second = c._backend.timeouts
-    assert first == 30_000 and second < first  # her deneme yalnız kalan süreyi alır
+    assert first == 30_000 and second < first  # eval'de her deneme yalnız kalan süreyi alır
+
+
+def test_hanging_attempt_is_cut_and_retried(tmp_path):
+    """22.12'deki hakem çağrısı: ilk istek asılı kaldı. Deneme sınırı onu 10 sn'de keser."""
+    c, clk = _deadline_client(tmp_path, [], call_s=1)
+    c._backend.hang_first = True
+    start = clk.t
+    res = c.generate(role="guard", contents="x")
+    assert res.attempts == 2 and clk.t - start < 14
+    assert [a["ok"] for a in res.attempt_log] == [False, True]
+
+
+def test_server_timeout_header_never_below_api_minimum(tmp_path):
+    """API 10 sn'den kısa sunucu süresini 400 ile reddediyor; kısa kalan sürede başlık elle verilir."""
+    c, _ = _deadline_client(tmp_path, [], call_s=1)
+    seen = []
+    orig = c._backend.generate
+    c._backend.generate = lambda m, ct, cfg, rq: (seen.append(cfg.http_options), orig(m, ct, cfg, rq))[1]
+    c.generate(role="npc", contents="x", deadline_s=6)
+    assert seen[0].timeout == 6_000 and seen[0].headers["X-Server-Timeout"] == "10"
+    c.generate(role="npc", contents="x")
+    assert seen[1].timeout == 10_000 and not seen[1].headers
+
+
+def test_every_attempt_is_logged_with_error_and_backoff(tmp_path):
+    c, _ = _deadline_client(tmp_path, [_api_error(503), _api_error(429)], call_s=2)
+    c.generate(role="npc", contents="x")
+    a, b, ok = read_log(c)[-1]["attempt_log"]
+    assert (a["code"], b["code"], ok["ok"]) == (503, 429, True)
+    assert a["ms"] == 2000 and 500 <= a["backoff_ms"] <= 625   # ilk 503: 0,5 sn
+    assert 4000 <= b["backoff_ms"] <= 5000                     # sonrası üstel seri
+    c, _ = _deadline_client(tmp_path, [_api_error(503)] * 10, call_s=10)
+    with pytest.raises(L.CallDeadlineError):
+        c.generate(role="npc", contents="x")
+    assert len(read_log(c)[-1]["attempt_log"]) == 3            # başarısız çağrıda da kayıt var
+
+
+def test_fast_first_retry_only_for_503_in_game():
+    assert L.backoff_delay(1, _api_error(503), fast_first=True) <= 0.625
+    assert L.backoff_delay(1, _api_error(429), fast_first=True) >= 2
+    assert L.backoff_delay(2, _api_error(503), fast_first=True) >= 4
+    assert L.backoff_delay(1, _api_error(503)) >= 2            # eval: eski bekleyiş
+
+
+def test_batch_client_uses_eval_patience_for_every_role(tmp_path, monkeypatch):
+    monkeypatch.delenv("CALL_DEADLINE_EVAL_S", raising=False)
+    c, _ = _deadline_client(tmp_path, [_api_error(503)], call_s=5)
+    c.batch = True
+    res = c.generate(role="npc", contents="x")
+    assert c._backend.timeouts[0] == 90_000 and res.attempt_log[0]["backoff_ms"] >= 2000
+
+
+def test_unknown_role_raises(client):
+    with pytest.raises(L.LLMError, match="Bilinmeyen rol"):
+        L.model_for("judge")
+    with pytest.raises(L.LLMError):
+        client.generate(role="hakem", contents="x")
+    assert set(L.GAME_ROLES | L.EVAL_ROLES) <= set(L.ROLE_MODEL_ENV)
+
+
+def test_attempt_timeout_below_api_minimum_is_rejected(monkeypatch):
+    monkeypatch.setenv("CALL_ATTEMPT_TIMEOUT_GAME_S", "8")
+    with pytest.raises(L.LLMError, match="en az 10"):
+        L.attempt_timeout_for("game")
 
 
 def test_structured_correction_shares_one_deadline(tmp_path):
@@ -433,7 +502,7 @@ def test_structured_correction_shares_one_deadline(tmp_path):
     L.register_mock_responder("yavas", slow_bad)
     try:
         with pytest.raises(L.CallDeadlineError):
-            c.generate_structured(role="yavas", schema=NpcLike, contents="x", deadline_s=30)
+            c.generate_structured(role="yavas", model="mock-model", schema=NpcLike, contents="x", deadline_s=30)
         assert len(calls) == 1  # düzeltme denemesi yeni bir 30 sn ALMADI
     finally:
         L._MOCK_RESPONDERS.pop("yavas", None)

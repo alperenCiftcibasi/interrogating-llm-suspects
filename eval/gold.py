@@ -28,8 +28,9 @@ def gold_reasoning_cases(path: Path = DATASETS / "gerekce.yaml") -> list[dict[st
 
 def approved_reasoning_cases(path: Path = DATASETS / "gerekce.yaml") -> list[dict[str, Any]]:
     """Yalnız insan onaylı vakalar. Eval bunu kullanır: LLM'in önerdiği etiketle
-    LLM'i ölçmek döngüsel olurdu, onay bekleyen vaka altın standart değildir."""
-    return [g for g in gold_reasoning_cases(path) if g.get("insan_onayi", "onaylandi") == "onaylandi"]
+    LLM'i ölçmek döngüsel olurdu, onay bekleyen vaka altın standart değildir.
+    Alan yoksa da onaysız sayılır (unutulan onay sessizce geçmesin)."""
+    return [g for g in gold_reasoning_cases(path) if g.get("insan_onayi") == "onaylandi" and g.get("onaylayan")]
 
 
 def state_for_gold(case: Case, g: dict[str, Any]) -> GameState:

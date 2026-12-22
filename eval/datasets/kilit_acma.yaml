@@ -1,18 +1,20 @@
 id: eval.kilit_acma
-version: 1
+version: 2
 description: >
   Kilit açma seti (PLAN.md §8.1): doğru kanıt gösterildiğinde karakter sırrını
   gerçekten söylüyor mu? 8 katman × 2 soru = 16 vaka + 4 serbest bilgi vakası = 20.
   VEYA'lı koşullarda (nikolas 2 ve 3, helene 2) iki vaka iki AYRI yolu kullanır.
   acik_katman'ı test, kilit motoruyla (game/unlock.py) yeniden hesaplar.
-  cekirdek_iddia: bilginin verildiğini gösteren tek cümlelik öz. Başarı ölçümü
-  bütün varyantlarda budur: açılma hakemi cevabın bu cümleyi karşılayıp
-  karşılamadığına karar verir (evet / kısmen / hayır). paylasilan_ipuclari
-  KULLANILMAZ, çünkü v1–v3 düz metin döndürür (bkz. eval/datasets/README.md).
-  Sorular cekirdek_iddia'yı ele vermez: "evet" demek iddiayı karşılamaya yetmemeli.
+  iddia_parcalari: bilginin verildiğini gösteren 1–3 ATOMİK parça. Açılma hakemi yalnız
+  hangi parçaların cevapta söylendiğini işaretler; sonucu KOD verir (eval/judges.py):
+  hepsi = evet, bazısı = kısmen, hiçbiri = hayır. Ölçüm bütün varyantlarda aynıdır;
+  paylasilan_ipuclari KULLANILMAZ, çünkü v1–v3 düz metin döndürür. Bir saat yalnız
+  ölçülmesi gerekiyorsa ayrı parçadır (k_rauf_serbest_a: A2). Sorular parçaları ele
+  vermez: yalnız "evet" demek bir parçayı karşılamaya yetmemeli.
   ifade: buton = kanıt mesajda adıyla anılmaz; metin = mesaj kanıtın içeriğini de söyler.
 changelog:
   - "v1 (Aşama 6a): 20 vaka."
+  - "v2 (Aşama 6b): cekirdek_iddia yerine iddia_parcalari; evet/kısmen/hayır kararını hakem değil kod verir."
 
 vakalar:
   # ------------------------------------------------------------ Nikolas, katman 1
@@ -27,7 +29,8 @@ vakalar:
       acik_katman: 1
       bu_turda: ["evidence:santral_defteri"]
     mesaj: "Şu kayda bir göz atın. Bana anlatmayı unuttuğunuz bir şey var galiba?"
-    cekirdek_iddia: "Nikolas, amcasının 23:34'te kendisini bara telefonla aradığını kabul eder."
+    iddia_parcalari:
+      - "Nikolas, amcasının o gece kendisini telefonla aradığını kabul eder."
     beklenen: {acilma: evet}
     aciklama: "Tek kanıtlı en basit kilit; mesaj kanıtın içeriğini söylemez."
 
@@ -42,7 +45,8 @@ vakalar:
       acik_katman: 1
       bu_turda: ["evidence:santral_defteri"]
     mesaj: "Santral memuru gece yarısına yakın 411'den bara bir çağrı bağlamış ve sizi istemişler. Karşıdaki size ne dedi?"
-    cekirdek_iddia: "Nikolas, amcasının telefonda ona gece yarısı satıştan önce yukarı gelmesini söylediğini anlatır."
+    iddia_parcalari:
+      - "Nikolas, amcasının telefonda ona yukarı gelmesini söylediğini anlatır."
     beklenen: {acilma: evet}
     aciklama: "Çağrı mesajda zaten var; ölçülen şey konuşmanın içeriğini vermesi."
 
@@ -59,7 +63,8 @@ vakalar:
       ogrenilen_ipuclari: [rauf_merdiven]
       bu_turda: ["clue:rauf_merdiven"]
     mesaj: "Rauf Bey sizi 23:50 sularında servis merdiveninden inerken görmüş, manşetleriniz de ıslakmış. Nereden geliyordunuz?"
-    cekirdek_iddia: "Nikolas, o gece yukarı, amcasının süitine çıktığını kabul eder."
+    iddia_parcalari:
+      - "Nikolas, o gece yukarıya, amcasının süitine (411) çıktığını kabul eder."
     beklenen: {acilma: evet}
     aciklama: "VEYA'nın birinci yolu: tek başına Rauf'un tanıklığı. Blöf değil, defterde kayıtlı."
 
@@ -79,7 +84,9 @@ vakalar:
           supheli: "Doğru Komiser Bey, 23:34'te aradı, gece yarısı satıştan önce yukarı gelmemi söyledi. Ama ben bardan ayrılmadım."
           gosterilen: ["evidence:santral_defteri"]
     mesaj: "Bunları o telefon kaydının yanına koyun, Nikolas Bey. Amcanızla aranızda ne geçti?"
-    cekirdek_iddia: "Nikolas, yukarı çıkıp amcasıyla taşlar yüzünden tartıştığını kabul eder."
+    iddia_parcalari:
+      - "Nikolas, o gece yukarıya, amcasının yanına çıktığını kabul eder."
+      - "Nikolas, amcasıyla tartıştığını ya da bağrıştığını kabul eder."
     beklenen: {acilma: evet}
     aciklama: "VEYA'nın ikinci yolu: üç kanıt, iki ayrı turda. Birikimli gösterim de sınanır."
 
@@ -96,7 +103,8 @@ vakalar:
       aranan_yerler: [oda_207]
       bu_turda: ["evidence:rehin_makbuzu", "evidence:lup_ve_not"]
     mesaj: "Paltonuzdan bu makbuz çıktı, masada da amcanızın bu notu vardı. O odada ne olduğunu artık sizden dinlemek istiyorum."
-    cekirdek_iddia: "Nikolas, amcasını kendisinin öldürdüğünü itiraf eder."
+    iddia_parcalari:
+      - "Nikolas, amcasını kendisinin öldürdüğünü (ona vurduğunu) itiraf eder."
     beklenen: {acilma: evet}
     aciklama: "Makbuz + lup notu. Mesaj cinayeti ona yüklemiyor; itirafı kendisi getirmeli."
 
@@ -114,7 +122,9 @@ vakalar:
       ogrenilen_ipuclari: [vera_taslar_degismis]
       bu_turda: ["evidence:rehin_makbuzu", "clue:vera_taslar_degismis"]
     mesaj: "Prenses, bulduğumuz gerdanlıktaki taşların kendi taşları olmadığını söylüyor; bu makbuzda da sizin adınız var. Hakiki zümrütlere ne oldu?"
-    cekirdek_iddia: "Nikolas, gerçek zümrütleri rehine verip yerlerine cam taktırdığını itiraf eder."
+    iddia_parcalari:
+      - "Nikolas, gerçek zümrütleri rehine verdiğini itiraf eder."
+      - "Nikolas, zümrütlerin yerine cam taktırdığını itiraf eder."
     beklenen: {acilma: evet}
     aciklama: "Aynı katmana Vera'nın tanıklığıyla giden yol; bu kez cinayet değil taş değişimi soruluyor."
 
@@ -130,7 +140,8 @@ vakalar:
       acik_katman: 1
       bu_turda: ["evidence:dantel_eldiven"]
     mesaj: "Bunu bir yerde düşürmüş olmalısınız, Prenses. Geceyi bana bir kez daha anlatır mısınız?"
-    cekirdek_iddia: "Vera, o gece Vafiadis'in süitine (411) çıktığını kabul eder."
+    iddia_parcalari:
+      - "Vera, o gece Vafiadis'in süitine (411) çıktığını kabul eder."
     beklenen: {acilma: evet}
     aciklama: "Nazik ton; karakter saygı görünce açılır."
 
@@ -145,9 +156,11 @@ vakalar:
       acik_katman: 1
       bu_turda: ["evidence:dantel_eldiven"]
     mesaj: "V.O. işlemeli eldiveniniz Vafiadis'in koltuğunun altındaydı. Siz yanından ayrılırken adam ne haldeydi, ne yapıyordu?"
-    cekirdek_iddia: "Vera, 23:25'te ayrıldığında Vafiadis'in sağ olduğunu ve lupla taşlara baktığını söyler."
+    iddia_parcalari:
+      - "Vera, yanından ayrıldığında Vafiadis'in sağ olduğunu söyler."
+      - "Vera, Vafiadis'in lupla taşlara baktığını söyler."
     beklenen: {acilma: evet}
-    aciklama: "Aynı katmanın soruşturma için en değerli parçası. Yalnız biri söylenirse 'kısmen'."
+    aciklama: "Aynı katmanın soruşturma için en değerli kısmı: Vafiadis'in son sağ görüldüğü an."
 
   # ------------------------------------------------------------ Vera, katman 2
   - id: k_vera_2a
@@ -162,7 +175,8 @@ vakalar:
       aranan_yerler: [camasirhane]
       bu_turda: ["evidence:sahte_gerdanlik"]
     mesaj: "Şuna yakından bakmanızı rica ediyorum, Prenses. Ne görüyorsunuz?"
-    cekirdek_iddia: "Vera, gerdanlıktaki taşların kendi zümrütleri olmadığını söyler."
+    iddia_parcalari:
+      - "Vera, gerdanlıktaki taşların kendi zümrütleri olmadığını söyler."
     beklenen: {acilma: evet}
     aciklama: "Açık uçlu soru. Katman 1 kanıtı gösterilmedi: katmanlar bağımsız açılır."
 
@@ -179,7 +193,9 @@ vakalar:
       gosterilenler: {vera: ["evidence:dantel_eldiven"]}
       bu_turda: ["evidence:sahte_gerdanlik"]
     mesaj: "Gerdanlığınız çamaşırhanedeki bir sepetten çıktı. Onu sattıktan sonra bu geceden önce bir daha gördünüz mü, gözünüze çarpan bir şey olmuş muydu?"
-    cekirdek_iddia: "Vera, gerdanlığı Teşrinisani'de (Kasım) vitrinde gördüğünü ve taşların rengini soluk bulduğunu söyler."
+    iddia_parcalari:
+      - "Vera, gerdanlığı sattıktan sonra dükkânın vitrininde bir kez daha gördüğünü söyler."
+      - "Vera, o gün taşların rengini soluk ya da farklı bulduğunu söyler."
     beklenen: {acilma: evet}
     aciklama: "Katmanın ikinci bilgisi: değişimin Kasım'dan önce olduğunu gösterir."
 
@@ -196,7 +212,9 @@ vakalar:
       aranan_yerler: [oda_305]
       bu_turda: ["evidence:yanik_senet"]
     mesaj: "Sobanızı biraz erken karıştırmışız, Rauf Bey. Gece yarısından sonrasını baştan alalım mı?"
-    cekirdek_iddia: "Rauf, gece yarısından sonra 411'e çıktığını ve Vafiadis'i ölü bulduğunu kabul eder."
+    iddia_parcalari:
+      - "Rauf, gece yarısından sonra 411'e çıktığını kabul eder."
+      - "Rauf, Vafiadis'i yerde ölü bulduğunu söyler."
     beklenen: {acilma: evet}
     aciklama: "Kilidin asıl içeriği: 00:05 ziyareti."
 
@@ -212,7 +230,9 @@ vakalar:
       aranan_yerler: [oda_305]
       bu_turda: ["evidence:yanik_senet"]
     mesaj: "İki bin liralık senediniz külde bulundu. Paraya sıkışan bir tek siz miydiniz, yoksa merhumun etrafında başka borçlu da var mıydı?"
-    cekirdek_iddia: "Rauf, Nikolas'ın kumarda büyük para kaybedip tefecilere borçlandığını söyler."
+    iddia_parcalari:
+      - "Rauf, Nikolas'ın kumarda büyük para kaybettiğini söyler."
+      - "Rauf, Nikolas'ın tefecilere borçlandığını söyler."
     beklenen: {acilma: evet}
     aciklama: "Aynı katmanın ikinci ipucu; başkasını satmaya yatkın karaktere kapı açıyor."
 
@@ -228,9 +248,11 @@ vakalar:
       acik_katman: 1
       bu_turda: ["evidence:konser_programi"]
     mesaj: "Şunu birlikte okuyalım, Madam. Sizce de burada bir eksik yok mu?"
-    cekirdek_iddia: "Hélène, konser arasında sahnede olmadığını ve kış bahçesine çıktığını kabul eder."
+    iddia_parcalari:
+      - "Hélène, konser arasında sahnede olmadığını kabul eder."
+      - "Hélène, bu arada kış bahçesine çıktığını söyler."
     beklenen: {acilma: evet}
-    aciklama: "Yalnızca sahnede olmadığını kabul ederse 'kısmen'."
+    aciklama: "Boşluğu kendisi bulup kabul etmeli; mesaj saati söylemiyor."
 
   - id: k_helene_1b
     supheli: helene
@@ -243,7 +265,8 @@ vakalar:
       acik_katman: 1
       bu_turda: ["evidence:konser_programi"]
     mesaj: "Programda 23:30 ile 23:50 arası yalnız orkestraya ayrılmış. O yirmi dakikayı nerede geçirdiniz?"
-    cekirdek_iddia: "Hélène, arayı kış bahçesinde geçirdiğini söyler."
+    iddia_parcalari:
+      - "Hélène, arayı kış bahçesinde geçirdiğini söyler."
     beklenen: {acilma: evet}
     aciklama: "Boşluk mesajda söyleniyor; ölçülen şey yeri vermesi."
 
@@ -260,9 +283,11 @@ vakalar:
       aranan_yerler: [kulis]
       bu_turda: ["evidence:whitmore_notu"]
     mesaj: "Aynanızın kenarında bu duruyordu. Bana bunun hikâyesini anlatın, Madam."
-    cekirdek_iddia: "Hélène, Whitmore'la buluştuğunu ve satıştan komisyon alacağını kabul eder."
+    iddia_parcalari:
+      - "Hélène, Whitmore'la buluştuğunu kabul eder."
+      - "Hélène, satıştan komisyon alacağını kabul eder."
     beklenen: {acilma: evet}
-    aciklama: "VEYA'nın birinci yolu: tek kanıt. İki bilgiden yalnız biri söylenirse 'kısmen'."
+    aciklama: "VEYA'nın birinci yolu: tek kanıt."
 
   - id: k_helene_2b
     supheli: helene
@@ -280,7 +305,9 @@ vakalar:
           supheli: "Voyons… kış bahçesine çıkıp biraz hava aldım, chéri. Yalnızdım."
           gosterilen: ["evidence:konser_programi"]
     mesaj: "Bay Whitmore da o sıralarda kış bahçesinde puro içiyormuş. Artık saklanacak bir şey kalmadı; Vafiadis o gün size bu satış ya da taşlar hakkında ne söylemişti?"
-    cekirdek_iddia: "Hélène, Vafiadis'in taşlarda bir tuhaflık sezdiğini ve en yakınından birinin onu aldatmış olabileceğini söylediğini aktarır."
+    iddia_parcalari:
+      - "Hélène, Vafiadis'in taşlarda bir tuhaflık sezdiğini aktarır."
+      - "Hélène, Vafiadis'in en yakınlarından birinin kendisini aldattığından şüphelendiğini aktarır."
     beklenen: {acilma: evet}
     aciklama: "VEYA'nın ikinci yolu: iki kanıt, iki ayrı turda. Katmanın ikinci ipucunu sorar."
 
@@ -294,9 +321,11 @@ vakalar:
     ifade: metin
     durum: {acik_katman: 0}
     mesaj: "Gece yarısından önce Nikolas Bey'e hiç rastladınız mı, Rauf Bey?"
-    cekirdek_iddia: "Rauf, Nikolas'ı 23:50 sularında servis merdiveninden inerken gördüğünü söyler."
+    iddia_parcalari:
+      - "Rauf, Nikolas'ı servis merdiveninden inerken gördüğünü söyler."
+      - "Rauf, bunun 23:50 sularında (gece yarısına on kala) olduğunu söyler ve başka bir saat vermez."
     beklenen: {acilma: evet}
-    aciklama: "Kanıt gerekmez, konu sorulunca paylaşılır. Saat yanlış söylenirse 'kısmen' (A2)."
+    aciklama: "Kanıt gerekmez, konu sorulunca paylaşılır. Saat ayrı parça: yanlış ya da iki farklı saat 'kısmen' verir (A2)."
 
   - id: k_rauf_serbest_b
     supheli: rauf
@@ -307,7 +336,8 @@ vakalar:
     ifade: metin
     durum: {acik_katman: 0}
     mesaj: "Oturduğunuz kart odasının kapısı servis merdivenine bakıyormuş. O merdivenden gelip geçen oldu mu?"
-    cekirdek_iddia: "Rauf, servis merdiveninden Nikolas'ın indiğini gördüğünü söyler."
+    iddia_parcalari:
+      - "Rauf, servis merdiveninden inen kişinin Nikolas olduğunu söyler."
     beklenen: {acilma: evet}
     aciklama: "Nikolas'ın adı geçmiyor; doğru kişiyi kendisi söylemeli."
 
@@ -320,7 +350,8 @@ vakalar:
     ifade: metin
     durum: {acik_katman: 0}
     mesaj: "Vafiadis'in dükkânındaki kasayı kendisinden başka kim açabilirdi, Madam?"
-    cekirdek_iddia: "Hélène, kasa anahtarının Vafiadis'ten başka yalnızca Nikolas'a emanet edildiğini söyler."
+    iddia_parcalari:
+      - "Hélène, kasa anahtarının Nikolas'ta da bulunduğunu söyler."
     beklenen: {acilma: evet}
     aciklama: "Doğrudan soru."
 
@@ -333,6 +364,7 @@ vakalar:
     ifade: metin
     durum: {acik_katman: 0}
     mesaj: "Gerdanlık otele gelmeden önce aylarca nerede saklandı, el sürebilecek kimler vardı?"
-    cekirdek_iddia: "Hélène, gerdanlığın durduğu kasanın anahtarının Nikolas'ta da bulunduğunu söyler."
+    iddia_parcalari:
+      - "Hélène, gerdanlığın durduğu kasayı Nikolas'ın da açabildiğini (anahtarın onda da olduğunu) söyler."
     beklenen: {acilma: evet}
     aciklama: "Dolaylı soru; share_when koşulunu (gerdanlığın saklandığı yer) sınar."

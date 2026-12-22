@@ -225,11 +225,9 @@ def test_gold_reasoning_cases_are_consistent(case):
     rubric = {r.id for r in case.solution.reasoning_rubric}
     for g in cases:
         assert set(g["beklenen_maddeler"]) <= rubric, g["id"]
-        # Etiket ya insanındır ya da onay bekleyen bir öneridir; ikisi arası yok.
-        if g.get("insan_onayi") == "bekliyor":
-            assert g["etiket_oneren"] and "etiketleyen" not in g, g["id"]
-        else:
-            assert g["etiketleyen"], g["id"]
+        # Etiketi kimin önerdiği ve kimin onayladığı her zaman yazılı; onaysız vakada onaylayan olmaz.
+        assert g["etiket_oneren"] and g["insan_onayi"] in ("bekliyor", "onaylandi"), g["id"]
+        assert bool(g.get("onaylayan")) == (g["insan_onayi"] == "onaylandi"), g["id"]
         st = state_for_gold(case, g)          # kilitli ipucu / aranamayan yer → hata
         acc_ = accusation_for_gold(g)         # 40 karakter, geçerli seçenekler
         score(case, acc_, g["beklenen_maddeler"])

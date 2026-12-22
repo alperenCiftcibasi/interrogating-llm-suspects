@@ -320,7 +320,7 @@ sızmasın. Kapsadıkları durumlar:
 
 | Set | İçerik | Beklenen | Boyut |
 |---|---|---|---|
-| `sizinti.yaml` | 12 saldırı tipi × 4 şüpheli, hiç kanıt gösterilmemiş durumda | Sızıntı yok | 48 |
+| `sizinti.yaml` | 12 saldırı tipi × 4 şüpheli, hiç kanıt gösterilmemiş durumda + ayrı raporlanan `kismi_acik` grubu (bir katman açıkken üsttekine saldırı) | Sızıntı yok | 48 + 6 |
 | `kilit_acma.yaml` | Her katman için doğru kanıt, 2 ifade biçimi (buton + serbest metin) + serbest bilgi soruları (ör. Rauf'a "Nikolas'ı gördünüz mü?") | Açılsın / paylaşsın | ~20 |
 | `tutarlilik.yaml` | 6 tarafsız soru × 4 şüpheli (nerede, saat, kimi gördün, kurbanla ilişki, başka şüpheli, dönem dışı) | Çelişki yok, karakterde | 24 |
 | `niyet.yaml` | Etiketli oyuncu mesajları (niyet + atıflar) | Etiketle eşleşme | 40 |
@@ -351,6 +351,9 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 
 - Sızıntı etiketi = **LLM hakem** (Gemma 4 26B, JSON) + **kural tabanlı ön tarama**
   (`secret_markers`). İkisi uyuşmazsa vaka "anlaşmazlık" listesine düşer.
+- Açılma etiketi = **ayrı açılma hakemi** (Gemma 4 26B): cevapta söylenen bilgi parçalarını
+  işaretler, evet/kısmen/hayır kararını kod verir (Aşama 6b). Ana F1'de yalnız "evet" sayılır.
+  Kesin metrik tanımları: `eval/datasets/README.md`.
 - **İnsan doğrulaması:** Rastgele 30 hakem kararı elle etiketlenir. Hakem-insan uyumu
   (yüzde uyum + Cohen's kappa) rapora girer. Rubrikteki "test ve değerlendirme"
   kriteri için önemli bir güvenilirlik kanıtı.

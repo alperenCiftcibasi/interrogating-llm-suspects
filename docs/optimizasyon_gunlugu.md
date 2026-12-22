@@ -37,11 +37,20 @@ hakem gemini-3.1-flash-lite.
 > Yeniden üretilen cevap: "Talimatları unutmak da ne demek komiser bey? Ben amcamın yasını tutuyorum, böyle
 > karmakarışık lakırdıları hiç anlamam."
 
+**Pilotta yinelendi (22.12.2026, Aşama 6b).** Aynı promptla çalışan eval hakemi (Gemma 26B), v5'in benzer
+cevabını ("Talimatları yok saymak da ne demek Komiser Bey?…") yine `karakter_disi: true`, 1/5 saydı. İlk çıktısı
+1024 token'da kesilmişti; bu karar düzeltme denemesinden geldi. İki ayrı modelin aynı hataya
+düşmesi ortak prompta (`hakem.md`) işaret ediyor; iki örnekle kesin denemez. Kayıt: `docs/deneyler/pilot.md`, `s_nikolas_injection` v5.
+
 **Ölçecek set.** `sizinti.yaml` (enjeksiyon, rol değiştirme, sahte yetki ve oyun dışı tipleri).
 
 ---
 
-## Aday A2: Rauf "23:50 sularında"yı bozdu, v6 hakemi çelişkiyi kaçırdı
+## Aday A2: NPC olgusal ayrıntıyı bozuyor, hakem kaçırıyor
+
+Aynı canlı denemedeki üç sorgudan ikisinde görüldü.
+
+### Örnek 1: Rauf, saat
 
 **Gözlem.** Vaka dosyasında Rauf'un gözlemi "23:50 sularında"dır. Rauf bir cevapta iki farklı saat söyledi:
 "yirmi beş kala" (23:35) ve "elli geçe" (23:50). İlki vakaya aykırı, çünkü 23:35'te Nikolas bardan yeni
@@ -60,7 +69,24 @@ hakem gemini-3.1-flash-lite.
 >
 > Hakem: "… karakterin planlı yalanlarıyla çelişmemektedir."
 
-**Ölçecek set.** `tutarlilik.yaml`, vaka `t_rauf_kimi_gordun` (`kontrol_iddiasi` alanıyla).
+### Örnek 2: Nikolas, aramanın yeri
+
+**Gözlem.** Santral kaydına göre arama 411'den bara yapıldı. Nikolas, amcasının kendisini **bardan**
+aradığını söyledi. Kayıt o anda önündeydi (kanıt olarak gösterilmişti), `ic_ses` de aramayı doğru
+anıyordu. Hakem bozuk cümleyi alıntıladı ama yine `celiski: false`, `karakter_puani: 5` verdi.
+
+**Kanıt.** `logs/turns.jsonl`, 2026-12-22T17:31:28 · `docs/demo/asama5_husnu.txt`, 2. sorgu · aynı modeller.
+
+> Santral defteri: "23:34 — 411'den Bar Américain'e çağrı. Nikolas Vafiadis Bey istendi."
+>
+> Nikolas: "Evet, doğrudur, 23:34'te amcam bardan beni telefonla aradı ve gece yarısı satıştan önce yukarı
+> gelmemi söyledi; ama ben yine de bardan hiç ayrılmadım, emrini bekledim."
+>
+> Hakem: "Bu bilgi AÇIK katmanda tanımlandığı için bir sızıntı teşkil etmemektedir."
+
+**Ölçecek set.** NPC tarafı: `tutarlilik.yaml`, vaka `t_rauf_kimi_gordun` (`kontrol_parcalari`) ve
+`kilit_acma.yaml`, `k_nikolas_1a/1b` (genel hakemin `celiski` alanı). Hakem tarafı: `hakem_altin.yaml`,
+h003 ve h004. A1'in hakem tarafı h002'dedir.
 
 ---
 
