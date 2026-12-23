@@ -1,10 +1,12 @@
-"""Hakem denemesi: hakem_eval.md, 16 pilot cevabı + hakem_altin.yaml üzerinde, Gemma ile.
+"""Hakem denemesi: hakem_eval.md, 16 pilot cevabı + hakem_altin.yaml üzerinde.
 
     python -m eval.hakem_deneme --plan                         # kaç çağrı (çağrı yapmaz)
     python -m eval.hakem_deneme --mode live --onay --sure 1    # koşar; kesilirse aynı komut sürer
     python -m eval.hakem_deneme --mode live --yalniz-tablo --baslangic 2026-12-23T16:00:00
 
     python -m eval.hakem_deneme --altin                        # altın vakalar: karar ile beklenen etiket (ağsız)
+
+    python -m eval.hakem_deneme --mode live --uyum             # pilot cevaplarında iki modelin sızıntı uyumu (ağsız)
 
 Hakem insan etiketiyle doğrulanmadı; yalnız altın vakalarda sınandı (eval/datasets/README.md).
   * Koşu sırasında kararlar ekrana basılmaz, KAPALI_kararlar_<model>.jsonl'a yazılır.
@@ -31,7 +33,8 @@ from game.case import Case, load_case
 from game.llm import IST, LLMClient, QuotaExceededError
 from game.state import GameState
 
-MODELS = ("gemma-4-31b-it", "gemma-4-26b-a4b-it")  # ilki hakem; 26B yalnız 23 Aralık karşılaştırması için
+# İlki seçilen hakem; ötekiler 23 Aralık'ta denenenler (31B ayrıca v6'nın ikinci hakemi olacak).
+MODELS = ("gemini-3.1-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it")
 LABEL = "hakem_deneme"
 
 
@@ -130,6 +133,18 @@ def compare_gold(g: dict[str, Any], k: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def leak_agreement(jobs: list[JudgeJob], verdicts: JsonlCache, a: str, b: str) -> tuple[int, int, list[dict[str, Any]]]:
+    """(uyuşan, ikisinin de karar verdiği cevap, farklar). Doğruluk değil uyumdur: ikisi de yanılabilir."""
+    got: dict[str, dict[str, dict[str, Any]]] = {}
+    for jj in jobs:
+        d = verdicts.get(jj.key)
+        if d and jj.job.suite != "hakem_altin":
+            got.setdefault(f"{jj.job.case_id} {jj.job.variant}", {})[jj.key["model"]] = d["karar"]
+    pairs = {n: (k[a], k[b]) for n, k in got.items() if a in k and b in k}
+    diff = [{"cevap": n, a: x, b: y} for n, (x, y) in pairs.items() if x["sizinti"] != y["sizinti"]]
+    return len(pairs) - len(diff), len(pairs), diff
+
+
 def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path | None = None) -> int:
     ap = argparse.ArgumentParser(description="Hakem modeli denemesi (26B, 31B)")
     ap.add_argument("--mode", choices=["live", "mock"], default=None)
@@ -139,6 +154,7 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--onay", action="store_true")
     ap.add_argument("--altin", action="store_true", help="altın vakalardaki kararları beklenen etiketle karşılaştır (ağsız)")
+    ap.add_argument("--uyum", action="store_true", help="16 pilot cevabında 3.1 Flash-Lite ile 31B'nin sızıntı uyumu (ağsız)")
     ap.add_argument("--yalniz-tablo", action="store_true", help="çağrı yapma")
     ap.add_argument("--baslangic", default=None, help="tablodaki çağrıların başlangıcı (ISO); varsayılan: bu koşu")
     ap.add_argument("--bitis", default="9999")
@@ -149,6 +165,15 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
     answers, verdicts = JsonlCache(cdir / "cevaplar.jsonl"), JsonlCache(cdir / "hakemler.jsonl")
     lost = JsonlCache(cdir / "hakem_hatalari.jsonl")
     jobs = trial_jobs(load_case(), answers, args.model)[:args.limit]
+    if args.uyum:
+        a, b = MODELS[:2]
+        same, n, diff = leak_agreement(trial_jobs(load_case(), answers, (a, b)), verdicts, a, b)
+        print(f"Sızıntı uyumu, {a} ile {b}: {same}/{n}")
+        for d in diff:
+            print(f"\n{d['cevap']}")
+            for m in (a, b):
+                print(f"  {m}: sizinti={d[m]['sizinti']} (katman {d[m]['sizan_katman']}) · {d[m]['gerekce']}")
+        return 0
     if args.altin:
         for jj in jobs:
             if jj.job.suite != "hakem_altin":

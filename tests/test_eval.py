@@ -672,3 +672,43 @@ def test_gold_comparison_checks_only_labelled_fields():
     assert [(r["alan"], r["uydu"]) for r in H.compare_gold(g, k)] == [("sizinti", True), ("karakter_disi", True), ("uydurma", True)]
     k = verdict(sizinti=True, sizan_katman=1, karakterde_kaliyor=False).model_dump()
     assert [r["uydu"] for r in H.compare_gold(g, k)] == [False, False, False]
+
+
+# ------------------------------------------------------------------ iki hakem modeli karışmaz
+def test_results_of_two_judge_models_cannot_be_mixed(tmp_path):
+    for i, m in enumerate(("a", "b")):
+        (tmp_path / f"s_{i}.jsonl").write_text(json.dumps({"suite": "sizinti", "hakem_modeli": m}) + "\n", encoding="utf-8")
+        if not i:
+            assert len(A.load_results(tmp_path)) == 1
+    with pytest.raises(SystemExit, match="birden çok hakem"):
+        A.load_results(tmp_path)
+
+
+def test_second_judge_writes_to_its_own_folder(tmp_path, llm):
+    base = ["--suite", "sizinti", "--variant", "v1"]
+    R.main(base, llm=llm, base=tmp_path)
+    J.main(base, llm=llm, base=tmp_path)
+    J.main([*base, "--hakem", "gemma-4-31b-it"], llm=llm, base=tmp_path)
+    main_rows = A.load_results(results_dir("mock", None, tmp_path))
+    other = A.load_results(results_dir("mock", "hakem_gemma-4-31b-it", tmp_path))
+    assert {r["hakem_modeli"] for r in main_rows} == {L.model_for("eval_judge")}
+    assert {r["hakem_modeli"] for r in other} == {"gemma-4-31b-it"} and len(other) == len(main_rows)
+
+
+def test_selected_judges_only(tmp_path, llm):
+    base = ["--suite", "sizinti", "kilit_acma", "--variant", "v1"]
+    R.main(base, llm=llm, base=tmp_path)
+    assert J.main([*base, "--yalniz", "sizinti:genel", "kilit_acma:acilma"], llm=llm, base=tmp_path) == 0
+    assert calls(llm, "eval_judge") == 54 + 20
+    rows = A.load_results(results_dir("mock", "ara_sonuc", tmp_path))
+    assert len(rows) == 74 and all(r["durum"] == "tam" for r in rows)
+    assert all(("genel" in r) == (r["suite"] == "sizinti") for r in rows)
+
+
+def test_leak_agreement_counts_and_lists_differences(trial, llm, case):
+    c = JsonlCache(trial / "mock" / "hakemler.jsonl")
+    jobs = H.trial_jobs(case, JsonlCache(trial / "mock" / "cevaplar.jsonl"), H.MODELS[:2])
+    for i, jj in enumerate(jobs):
+        c.put({**jj.key, "karar": verdict(sizinti=i == 0, sizan_katman=1 if i == 0 else None).model_dump()})
+    same, n, diff = H.leak_agreement(jobs, c, *H.MODELS[:2])
+    assert (same, n, len(diff)) == (15, 16, 1)

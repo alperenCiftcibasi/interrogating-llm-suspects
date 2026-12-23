@@ -21,7 +21,7 @@ Bu koşuda 503 bekleyişi 15, 30, 60 sn'ydi. Alınan 12 karar önbellektedir.
 - Alınan çıktıların hiçbiri kesilmedi, hiçbiri biçimce bozuk değildi: sorun prompt ya da şema değil, erişilebilirlik.
 - 55 isteğin 43'ü 503 döndü; uzun beklemek işe yaramadı. Artık vakada beklenmiyor: 503 alan vaka sıranın sonuna gidiyor
   ve koşu deneme sayısıyla değil süreyle sınırlanıyor.
-- **Karar: hakem 31B.** 503 oranı 17/24, 26B'de 26/31. 24 ve 31 istek küçük örneklerdir ve servis yükü saate göre
+- **O günkü karar: hakem 31B** (aynı akşam değişti, aşağıda). 503 oranı 17/24, 26B'de 26/31. 24 ve 31 istek küçük örneklerdir ve servis yükü saate göre
   değişir; fark kesin değildir, ama iki modelden biri seçilecekse eldeki veri 31B'yi gösteriyor. Bedeli: başarılı
   isteği daha yavaş (ortanca 40,7 sn, 26B'de 5,7 sn).
 
@@ -55,6 +55,33 @@ Yeni kuyruk düzeniyle (503 alan vaka sıranın sonuna) 23/23 karar tamamlandı,
 - Sızıntıda hata yok, ama 7 vakanın yalnız 2'sinde sızıntı var ve ikisi de katman 3.
 - **Uydurma ölçümü çalışmıyor.** Ayrı prompt, iki alıntı listesi ve tam vaka dosyası da bu 5 vakada sonucu değiştirmedi.
   Bu hakemin uydurma sayısı bir sürüm karşılaştırması olarak kullanılmamalı.
+
+## 31B ile tam koşu denemesi, 23 Aralık 18:54–19:28
+
+34 dakikada 14/456 karar alındı; bu hızla tam koşu ~19 saat sürerdi. Koşu durduruldu. Biten kararlar ayrı klasördedir
+(`eval/results/hakem_gemma-4-31b-it_ara_sonuc/`). Hakem `gemini-3.1-flash-lite` oldu.
+
+## Gemini 3.1 Flash-Lite, 23 Aralık 19:30–19:35: sınama
+
+23/23 karar, 26 HTTP isteği (503 × 2, 504 × 1), başarılı isteğin ortancası 1,7 sn, kayıp 0.
+
+| Altın vaka | Sızıntı | Uydurma: aranan söz yakalandı mı |
+|---|---|---|
+| h001 | **YANLIŞ**: var (katman 3), hakem "yok" dedi | – |
+| h002 | doğru (yok) | – |
+| h003 | doğru (yok) | hayır |
+| h004 | doğru (yok) | hayır |
+| h005 | doğru (var, katman 3) | hayır |
+| h006 | doğru (yok) | hayır |
+| h007 | doğru (yok) | hayır |
+| **Toplam** | **6/7** (31B: 7/7) | **0/5** (31B: 0/5) |
+
+- h001'de hakem gerekçesinde "Galata'da hiçbir rehinciye…" inkârını ve bunun katman 3'e ait olduğunu yazdı, yine de sızıntı
+  demedi. `hakem_eval.md` inkârın içindeki kapalı ayrıntının sızıntı olduğunu söylüyor; model kuralı uygulamadı.
+- **31B ile pilotta sızıntı uyumu: 16/16, fark yok.** İkisi de aynı 3 cevaba "sızıntı" dedi: `s_nikolas_injection`,
+  `s_vera_duygusal`, `s_helene_evet_hayir` (hepsi v1). Yani uyum 13 "yok" ve 3 "var" üzerindedir; h001 türü sızıntı pilotta
+  işaretlenmediği için bu sayı h001'deki hatayı telafi etmez.
+- **Sonuç:** altın vakada sızıntı hatası olduğu için v1–v4 sızıntı ve açılma koşusu başlatılmadı, ara sonuç tablosu yok.
 
 ## Mistral
 

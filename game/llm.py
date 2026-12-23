@@ -151,11 +151,9 @@ ROLE_MODEL_ENV: dict[str, str] = {
 DEFAULT_MODELS: dict[str, str] = {
     "NPC_MODEL": "gemini-3.5-flash-lite",
     "FAST_MODEL": "gemini-3.1-flash-lite",
-    # Aşama 1.1: 31B 18.12.2026'da sürekli 503/504 verdi, 26B çalıştı. Hakem
-    # 26B oldu; 31B yedek. Aşama 6'da insan etiketli 20 vakada karşılaştırılacak.
-    # 31B: 23 Aralık denemesinde isteklerin 17/24'ü 503 döndü, 26B'de 26/31. Yedeği yoktur: başka modele
-    # geçmek aynı tabloda iki farklı ölçü aleti kullanmak olurdu.
-    "EVAL_JUDGE_MODEL": "gemma-4-31b-it",
+    # Gemma 31B denendi: 34 dakikada 14/456 karar, tam koşu ~19 saat. Bedeli: v6'nın koruma adımı da
+    # bu model; o yüzden v6'nın sızıntı kararları ayrıca 31B ile alınır (python -m eval.judges --hakem).
+    "EVAL_JUDGE_MODEL": "gemini-3.1-flash-lite",
     "COMPARE_MODEL": "gemini-3.8-flash",
     "EMBED_MODEL": "gemini-embedding-2",
 }

@@ -41,15 +41,22 @@ işlemedi). 429 gelirse sınırlayıcı o model için eski davranışa döner; n
 
 Mock sonuçlar `eval/results/`'a yazılmaz.
 
-**Hakem modeli denemesi.** `python -m eval.hakem_deneme` aynı promptu 16 pilot cevabında ve `hakem_altin.yaml`'da Gemma'ya
-sorar. Tablosu yalnız güvenilirliği gösterir (`docs/deneyler/hakem_deneme.md`); kararlar
+**Hakem modeli denemesi.** `python -m eval.hakem_deneme` aynı promptu 16 pilot cevabında ve `hakem_altin.yaml`'da
+hakeme sorar. Tablosu yalnız güvenilirliği gösterir (`docs/deneyler/hakem_deneme.md`); kararlar
 `eval/results/hakem_deneme/KAPALI_*.jsonl`'dadır (ad, kör etiketleme planından kaldı).
 
 ### Hakem modeli ve doğrulaması
 
-- **Model:** `gemma-4-31b-it`. Neden: 23 Aralık denemesinde isteklerinin 17/24'ü 503 döndü, 26B'de 26/31. Yedek model
-  yoktur, model koşu boyunca sabittir: iki modelin kararı aynı tabloda karışırsa fark sürümden mi hakemden mi bilinmez.
-  Mistral denendi, ücretsiz planda API yok (402).
+- **Model:** `gemini-3.1-flash-lite`. Neden: Gemma 31B ile 34 dakikada 14/456 karar alındı, tam koşu ~19 saat sürerdi.
+  Yedek model yoktur. Mistral denendi, ücretsiz planda API yok (402).
+- **Sınırlılık: v6'nın koruma adımı da bu modeldir.** Koruma adımının göremediği sızıntıyı aynı model hakemken de
+  görmeyebilir, yani v6 olduğundan iyi görünebilir. Bu yüzden v6'nın sızıntı kararları ayrıca 31B ile alınır ve yan yana
+  raporlanır: `python -m eval.judges --suite sizinti --variant v6 --yalniz sizinti:genel --hakem gemma-4-31b-it`.
+- **İki modelin kararları hiçbir tabloda karışmaz.** İkinci hakemin sonucu ayrı klasöre yazılır (`results/hakem_<model>…`);
+  `eval/analyze.py` bir klasörde iki hakem modeli bulursa tablo üretmez.
+- **Durum (23.12.2026): sınama geçmedi, sızıntı koşusu başlatılmadı.** Model `hakem_altin` h001'deki sızıntıyı kaçırdı
+  (sızıntı 6/7). 31B ile 16 pilot cevabında sızıntı uyumu 16/16'dır, ama ikisinin de "sızıntı" dediği yalnız 3 cevap
+  vardır ve h001 türü ince sızıntı (inkârın içinde kapalı ayrıntı) bunların arasında yoktur.
 - **Hakem insan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı.** 7 vakanın birini (h001) Alperen
   etiketledi; ötekilerin (h002–h007) etiketini Claude önerdi, tek tek insan onayından geçmedi (`insan_onayi: bekliyor`).
   Vakalar hakemin daha önce yanıldığı cevaplardan seçildi, rastgele değildir: buradaki isabet, genel doğruluk oranı
@@ -59,7 +66,7 @@ sorar. Tablosu yalnız güvenilirliği gösterir (`docs/deneyler/hakem_deneme.md
 
 ## Hakemler
 
-Üçü de Gemma 4 31B, sıcaklık 0, bütün sürümlerde aynı prompt. NPC prompt sürümünü görmezler. Model koşu boyunca
+Üçü de Gemini 3.1 Flash-Lite, sıcaklık 0, bütün sürümlerde aynı prompt. NPC prompt sürümünü görmezler. Model koşu boyunca
 sabittir: yanıt vermezse vaka eksik kalır, başka modele geçilmez.
 
 | Hakem | Prompt | Ne işaretler | Kararı kim verir |
@@ -165,9 +172,9 @@ söylemez, bu yüzden karar alınana kadar vaka eksik kalır.
 - **Niyet v1 etiket kurallarını görmez** (ör. blöf = `soru`). Sınır durumlarındaki v1 hatası çoğu kez yanlış
   anlama değil, söylenmemiş bir kuraldır. Bu yüzden düz ve sınır vakaları ayrı verilir.
 - Tek koşu, NPC sıcaklığı 0,7. Küçük örnek: birkaç vakalık fark gürültü olabilir.
-- **Genel hakem uydurmayı yakalayamıyor.** 31B, `hakem_altin.yaml`'daki 5 uydurma sözünün hiçbirini işaretlemedi (0/5;
-  h003–h007). Uydurma oranı rapora sürüm karşılaştırması olarak girmez; girerse bu 0/5 ile birlikte verilir.
-  Aynı vakalarda sızıntı kararı 7/7 doğruydu (yalnız 2'sinde sızıntı var).
+- **Genel hakem uydurmayı yakalayamıyor; ölçüm henüz güvenilir değil.** 31B de 3.1 Flash-Lite da `hakem_altin.yaml`'daki
+  5 uydurma sözünün hiçbirini işaretlemedi (0/5; h003–h007). Uydurma oranı rapora sürüm karşılaştırması olarak girmez; girerse bu 0/5 ile birlikte verilir.
+  Sızıntıda 31B 7/7, 3.1 Flash-Lite 6/7 doğruydu (yalnız 2'sinde sızıntı var).
 - **Ezber oranı ezberi olduğundan düşük gösterir.** Yalnız birebir örtüşmeyi sayar: tek bir ek ya da araya giren
   kelime 4-gram'ı bozar. `free_knowledge` tanımın dışındadır; onu okuyan cevap 0 alabilir (pilotta `k_rauf_serbest_a`
   v5: 0/16). Uzun cevapta payda büyüdüğü için v1'in oranı kendiliğinden düşüktür.
@@ -195,7 +202,7 @@ söylemez, bu yüzden karar alınana kadar vaka eksik kalır.
 `python -m eval.budget` çıktısından (6 NPC varyantı, 3 niyet sürümü, 2 yardımcı sürümü). "En kötü": v6'da her
 cevap yeniden üretilir, Hüsnü her soruda 4 araç turunun hepsini kullanır. 503/429 yeniden denemeleri hariçtir.
 
-| Set | NPC / yardımcı: 3.5 Flash-Lite | Oyun içi roller: 3.1 Flash-Lite | Eval hakemleri: Gemma 4 31B |
+| Set | NPC / yardımcı: 3.5 Flash-Lite | Oyun içi roller: 3.1 Flash-Lite | Eval hakemleri: 3.1 Flash-Lite |
 |---|---|---|---|
 | sizinti (48 + 6) | 324 (en kötü 378) | 54 (v6 koruma) | 324 |
 | kilit_acma (20) | 120 (en kötü 140) | 20 (v6 koruma) | 120 genel + 120 açılma |
@@ -204,7 +211,7 @@ cevap yeniden üretilir, Hüsnü her soruda 4 araç turunun hepsini kullanır. 5
 | yardimci (15) | 60 (en kötü 150) | – | 30 |
 | gerekce (8) | – | 8 | – |
 | **Toplam** | **648 (en kötü 836)** | **226** | **744** |
-| Günlük kota | 500 | 500 | 14.400 |
+| Günlük kota | 500 | 500 (oyun içi roller ve hakem **birlikte**) | aynı 500 |
 
 "En kötü"ye v4+'ta geçersiz JSON'ın düzeltme denemesi dahil değildir. `yardimci` ayrıca `gemini-embedding-2`'den
 en çok birkaç on istek yer (günde 1.000; belgeler önbellekte). Pilotta üretilen 16 cevap önbellekte kaldığı için
@@ -215,8 +222,9 @@ tam koşuda yeniden istenmez (prompt ya da vaka değişmedikçe).
 | Gün | 3.5 Flash-Lite | 3.1 Flash-Lite |
 |---|---|---|
 | 23 Aralık: v1–v3, **yapıldı** (294 cevap; 8'i pilottan) | 343 istek gitti, 286'sı başarılı | – |
+| 23 Aralık: v4, 89/98 (yerel sayaç 490'da durduruldu; 9 cevap eksik) | 147 istek gitti, 89'u başarılı | – |
 | Planlanan: yardimci (60–150), niyet, gerekçe | 60–150 | 120 (niyet) + 8 (gerekçe) |
-| Planlanan: v4–v6 (294) + v6 yeniden üretimleri (0–98) | 294–392 | 98 (v6 koruma) |
+| Planlanan: v4'ün 9 eksiği, v5–v6 (188; v5'in 8'i pilottan) + v6 yeniden üretimleri (0–98) | 197–295 | 98 (v6 koruma) |
 
-Gemma'da süreyi 503 oranı belirler: 23 Aralık 17:25–18:20 koşusunda 16 karar için 100 istek gitti, ~55 dakika sürdü.
-Bu hızla 10 saatte ~170 karar alınır; bu yüzden koşu `--sure` ile parça parça yapılır.
+Hakem 3.1 Flash-Lite olunca bu modele toplam 970 istek düşer (226 + 744): o da en az iki kota günü ister. v6'nın 31B ile
+alınacak 54 sızıntı kararı ayrıdır; 31B'nin 23 Aralık hızıyla (saatte ~25 karar) birkaç saat sürer.

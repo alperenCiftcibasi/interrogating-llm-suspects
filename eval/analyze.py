@@ -37,7 +37,13 @@ def f1(tp: int, fp: int, fn: int) -> float | None:
 
 
 def load_results(folder: Path) -> list[Row]:
-    return [r for p in sorted(folder.glob("*.jsonl")) for r in read_jsonl(p)]
+    """Klasördeki bütün sonuç satırları. İki hakem modelinin kararı aynı tabloya giremez: fark
+    sürümden mi hakemden mi, ayrılamazdı."""
+    rows = [r for p in sorted(folder.glob("*.jsonl")) for r in read_jsonl(p)]
+    judges = {r["hakem_modeli"] for r in rows if r.get("hakem_modeli")}
+    if len(judges) > 1:
+        raise SystemExit(f"{folder}: birden çok hakem modeli var {sorted(judges)}; ayrı klasörlere ayırın.")
+    return rows
 
 
 def measured(rows: list[Row]) -> list[Row]:

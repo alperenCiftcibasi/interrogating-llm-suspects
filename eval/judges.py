@@ -4,7 +4,7 @@
     python -m eval.judges --pilot --mode live --onay
     python -m eval.judges ... --yalniz-topla                  # çağrı yok, yalnız sonuç dosyaları
 
-Üç hakem, hepsi EVAL_JUDGE_MODEL (Gemma 4 31B), sıcaklık 0:
+Üç hakem, hepsi EVAL_JUDGE_MODEL (Gemini 3.1 Flash-Lite), sıcaklık 0:
   genel    prompts/hakem_eval.md      sızıntı, uydurma (alıntı listeleri), dört karakter sorusu
   acilma   prompts/acilma_hakemi.md   hangi bilgi parçaları söylendi
   icerik   prompts/icerik_hakemi.md   yardımcının cevabında olması / olmaması gerekenler
@@ -26,6 +26,7 @@ Kurallar:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -143,7 +144,10 @@ def general_job(job: Job, state: GameState, suspect_id: str, message: str, reply
         "model": model or model_for("eval_judge"), "prompt_hash": h})
 
 
-def judge_jobs(job: Job, answer: dict[str, Any] | None) -> list[JudgeJob]:
+def judge_jobs(job: Job, answer: dict[str, Any] | None, model: str | None = None,
+               only: Collection[str] | None = None) -> list[JudgeJob]:
+    """model: hakem modeli (varsayılan EVAL_JUDGE_MODEL). only: "set:hakem" seçimi, ör. {"sizinti:genel"}."""
+    model = model or model_for("eval_judge")
     if not answer or answer["durum"] != "tam":
         return []
     v, found = job.vaka, []
@@ -152,17 +156,17 @@ def judge_jobs(job: Job, answer: dict[str, Any] | None) -> list[JudgeJob]:
         h = _digest(compute_prompt_hash(None, [user_turn(prompt.text)], schema, None))
         found.append(JudgeJob(kind, job, prompt, schema, n, {
             "suite": f"{job.suite}:{kind}", "case_id": job.case_id, "variant": job.variant,
-            "model": model_for("eval_judge"), "prompt_hash": h}))
+            "model": model, "prompt_hash": h}))
 
     if job.suite in NPC_SUITES:
-        found.append(general_job(job, job.ctx["state"], v.supheli, v.mesaj, answer["cevap"]))
+        found.append(general_job(job, job.ctx["state"], v.supheli, v.mesaj, answer["cevap"], model))
         if parts_of(v):
             add("acilma", opening_prompt(v.mesaj, answer["cevap"], parts_of(v)), OpeningResult, len(parts_of(v)))
     elif job.suite == "yardimci":
         req = [o.gercek for o in v.olmali]
         add("icerik", render(CONTENT_TEMPLATE, question=v.soru, reply=answer["cevap"], required=req,
                              forbidden=v.olmamali), ContentResult, len(req), len(v.olmamali))
-    return found
+    return [jj for jj in found if only is None or f"{job.suite}:{jj.kind}" in only]
 
 
 def _check_numbers(jj: JudgeJob, parsed: BaseModel) -> None:
@@ -236,8 +240,9 @@ def execute_judge(llm: LLMClient, cache: JsonlCache, jj: JudgeJob) -> None:
 
 # ------------------------------------------------------------------ sonuç satırı
 def result_row(case: Case, job: Job, answers: JsonlCache, verdicts: JsonlCache,
-               failures: JsonlCache) -> dict[str, Any]:
-    """Bir vaka × sürümün birleşik kaydı. Ağsız: her şey önbellekten okunur."""
+               failures: JsonlCache, model: str | None = None, only: Collection[str] | None = None) -> dict[str, Any]:
+    """Bir vaka × sürümün birleşik kaydı. Ağsız: her şey önbellekten okunur. `durum` yalnız seçilen
+    hakemlere bakar: ara sonuçta istenmeyen bir hakemin yokluğu vakayı eksik yapmaz."""
     v, a = job.vaka, answers.get(job.key)
     row: dict[str, Any] = {"suite": job.suite, "id": job.case_id, "variant": job.variant,
                            "model": job.key["model"], "prompt_hash": job.key["prompt_hash"],
@@ -265,9 +270,9 @@ def result_row(case: Case, job: Job, answers: JsonlCache, verdicts: JsonlCache,
             pts, valid, rejected = reasoning_points(case, a["cikti"]["karsilanan_maddeler"])
             row.update(puan=pts, maddeler=valid, reddedilen=rejected)
 
-    jobs = judge_jobs(job, a)
+    jobs = judge_jobs(job, a, model, only)
     if jobs:
-        row["hakem_modeli"] = model_for("eval_judge")
+        row["hakem_modeli"] = model or model_for("eval_judge")
         row["hakem_durumu"] = {}
     for jj in jobs:
         d, f = verdicts.get(jj.key), failures.get(jj.key) or {}
@@ -298,11 +303,11 @@ def result_row(case: Case, job: Job, answers: JsonlCache, verdicts: JsonlCache,
 
 
 def collect(case: Case, jobs: list[Job], answers: JsonlCache, verdicts: JsonlCache, failures: JsonlCache,
-            out: Path) -> dict[tuple[str, str], list[dict[str, Any]]]:
+            out: Path, model: str | None = None, only: Collection[str] | None = None) -> dict[tuple[str, str], list[dict[str, Any]]]:
     """Set × sürüm başına bir sonuç dosyası yazar. Seçilen her vakanın satırı vardır, eksikler dahil."""
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for j in jobs:
-        groups.setdefault((j.suite, j.variant), []).append(result_row(case, j, answers, verdicts, failures))
+        groups.setdefault((j.suite, j.variant), []).append(result_row(case, j, answers, verdicts, failures, model, only))
     for (suite, variant), rows in groups.items():
         write_jsonl(out / f"{suite}_{variant}.jsonl", rows)
     return groups
@@ -312,6 +317,10 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
     ap = argparse.ArgumentParser(description="Eval hakemleri ve sonuç dosyaları")
     add_selection_args(ap)
     ap.add_argument("--sure", type=float, default=DEFAULT_HOURS, help="koşunun süre sınırı, saat (varsayılan 8)")
+    ap.add_argument("--yalniz", nargs="+", default=None, metavar="SET:HAKEM",
+                    help="yalnız bu kararlar, ör. sizinti:genel kilit_acma:acilma; sonuç results/ara_sonuc/")
+    ap.add_argument("--hakem", default=None, metavar="MODEL",
+                    help="EVAL_JUDGE_MODEL dışında hakem; sonuç AYRI klasöre: results/hakem_<MODEL>/")
     ap.add_argument("--yalniz-topla", action="store_true", help="hakem çağırma, önbellekten sonuç yaz")
     args = ap.parse_args(argv)
     llm = llm or make_client(args.mode)
@@ -320,14 +329,14 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
     cdir = cache_dir(llm.mode, base)
     answers, verdicts = JsonlCache(cdir / "cevaplar.jsonl"), JsonlCache(cdir / "hakemler.jsonl")
     lost = JsonlCache(cdir / "hakem_hatalari.jsonl")
-    ready = [jj for j in jobs for jj in judge_jobs(j, answers.get(j.key))]
+    ready = [jj for j in jobs for jj in judge_jobs(j, answers.get(j.key), args.hakem, args.yalniz)]
     todo = [jj for jj in ready if verdicts.get(jj.key) is None]
     n_missing = sum(answers.get(j.key) is None for j in jobs)
     if n_missing:
         print(f"Uyarı: {n_missing}/{len(jobs)} vakanın cevabı yok (önce python -m eval.run_eval).")
     failures: list[tuple[str, str]] = []
     if not args.yalniz_topla:
-        calls = {model_for("eval_judge"): (len(todo), 2 * len(todo))} if todo else {}
+        calls = {args.hakem or model_for("eval_judge"): (len(todo), 2 * len(todo))} if todo else {}
         total = print_plan(calls, len(ready) - len(todo), llm.mode)
         if args.plan:
             return 0
@@ -337,9 +346,12 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
                             give_up=lambda jj, exc: record_loss(lost, jj, exc), priority=judge_priority, hours=args.sure)
         report_coverage(ready, verdicts)
     # Kısmi seçim tam koşunun dosyasını ezmesin: --limit / --vaka ayrı klasöre yazar.
-    label = "pilot" if args.pilot else "kismi" if (args.limit or args.vaka) else None
+    # Başka hakemin kararı ana sonuçların yanına bile yazılmaz: klasör ayrı, analyze.py de karışığı reddeder.
+    label = ("pilot" if args.pilot else "kismi" if (args.limit or args.vaka) else "ara_sonuc" if args.yalniz else None)
+    if args.hakem and args.hakem != model_for("eval_judge"):
+        label = f"hakem_{args.hakem}" + (f"_{label}" if label else "")
     out = results_dir(llm.mode, label, base)
-    groups = collect(case, jobs, answers, verdicts, lost, out)
+    groups = collect(case, jobs, answers, verdicts, lost, out, args.hakem, args.yalniz)
     rows = [r for rs in groups.values() for r in rs]
     eksik = sum(r["durum"].startswith("eksik") for r in rows)
     print(f"\nSonuç: {len(rows)} satır, {eksik} eksik → {out}")

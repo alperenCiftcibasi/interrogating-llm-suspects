@@ -270,9 +270,9 @@ def test_backoff_respects_retry_delay_hint():
 
 
 # ---------------------------------------------------- roller ve süre sınırı
-def test_judge_is_26b_and_31b_is_fallback(monkeypatch):
+def test_judge_default_and_no_fallback_model(monkeypatch):
     monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
-    assert L.model_for("eval_judge") == "gemma-4-31b-it"
+    assert L.model_for("eval_judge") == "gemini-3.1-flash-lite"
     assert not hasattr(L, "FALLBACK_MODEL") and "FALLBACK_MODEL" not in L.DEFAULT_MODELS  # yedek model yok
 
 
@@ -294,7 +294,6 @@ def test_in_game_grader_never_uses_gemma(monkeypatch):
         monkeypatch.delenv(var, raising=False)
     assert L.model_for("reasoning_judge") == "gemini-3.1-flash-lite"
     assert L.model_for("reasoning_judge_fallback") == "gemini-3.5-flash-lite"
-    assert L.model_for("eval_judge").startswith("gemma")
     for role in L.GAME_ROLES:
         assert not L.model_for(role).startswith("gemma"), role
 

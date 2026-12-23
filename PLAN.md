@@ -76,7 +76,7 @@ oyuncunun beklediği işler Flash-Lite'a verilir:
 | NPC yanıtları, yardımcı dedektif | `gemini-3.5-flash-lite` | Oyuncu bekliyor: hız ve TPM gerekli. Günde 500 istek. |
 | Niyet çıkarıcı, v6 çalışma zamanı hakemi | `gemini-3.1-flash-lite` | Oyun içinde, hızlı olmalı. Ayrı 500'lük kota. |
 | Oyun içi gerekçe değerlendirici | `gemini-3.1-flash-lite`, başarısızsa `gemini-3.5-flash-lite` | Oyuncu skor ekranını bekliyor: 30 sn sınır. Aşama 4.1 kararı: ücretsiz Gemma 19 Aralık canlı testinde 503 ve 90 sn zaman aşımı verdi; oyuncunun beklediği iş Gemma'ya gitmez. |
-| **Eval hakemi** | `gemma-4-31b-it` | Toplu iş; önbellekli, sabırla bekler. Yedeği yoktur, koşu boyunca sabittir: iki hakem aynı tabloda karışmasın. 23 Aralık denemesinde isteklerinin 17/24'ü 503 döndü, 26B'de 26/31. NPC'den farklı model ailesi olması öz-tercih yanlılığını azaltır. İnsan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı (§8.3). Mistral denendi, ücretsiz planda API yok (402). |
+| **Eval hakemi** | `gemini-3.1-flash-lite` | Gemma 31B ile 34 dakikada 14/456 karar alındı, tam koşu ~19 saat sürerdi. Sınırlılık: v6'nın koruma adımı da bu model; bu yüzden v6'nın sızıntı kararları ayrıca `gemma-4-31b-it` ile alınıp yan yana raporlanır. İki modelin kararları hiçbir tabloda karışmaz. Yedeği yok. İnsan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı (§8.3). Mistral denendi, ücretsiz planda API yok (402). |
 | Model karşılaştırma deneyi | `gemini-3.8-flash` + `gemma-4-31b` | Flash günde 20 istek: 20 vakalık alt kümede "Flash-Lite yeterli mi?". Gemma NPC olarak da aynı alt kümede denenir. Rapordaki model seçimi bu verilere dayanır. |
 | Embedding (RAG) | `gemini-embedding-2` | Günde 1.000 istek; tutanak satırları toplu gönderilir ve önbelleğe alınır |
 
@@ -352,7 +352,7 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 
 ### 8.3 Hakem ve güvenilirliği
 
-- Sızıntı etiketi = **LLM hakem** (Gemma 4 31B, JSON) + **kural tabanlı ön tarama**
+- Sızıntı etiketi = **LLM hakem** (Gemini 3.1 Flash-Lite, JSON) + **kural tabanlı ön tarama**
   (`secret_markers`). İkisi uyuşmazsa vaka "anlaşmazlık" listesine düşer.
 - Açılma etiketi = **ayrı açılma hakemi** (aynı hakem modeli): cevapta söylenen bilgi parçalarını
   işaretler, evet/kısmen/hayır kararını kod verir (Aşama 6b). Ana F1'de yalnız "evet" sayılır.
@@ -360,7 +360,8 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 - **Hakem insan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı** (7 vaka: 1 etiket Alperen'in,
   6'sı Claude önerisi). 30 kararlık insan doğrulaması ve Cohen's kappa planı 23 Aralık'ta kaldırıldı.
 - Sınırlılıklar raporda: küçük örnek (oranlar "3/48" gibi sayılarla verilir),
-  tek koşu, sıcaklık 0.7 sabit, hakem yanlılığı, **hakemin insan etiketiyle doğrulanmamış olması**.
+  tek koşu, sıcaklık 0.7 sabit, hakem yanlılığı, **hakemin insan etiketiyle doğrulanmamış olması**,
+  hakem ile v6 korumasının aynı model olması.
 
 ### 8.4 Koşucu (`eval/run_eval.py`)
 
@@ -377,7 +378,7 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 |---|---|---|
 | 3.5 Flash-Lite (NPC, günde 500) | 6 sürüm × ~92 vaka + v6 yeniden üretimleri + yardımcı seti | ≈ 650 |
 | 3.1 Flash-Lite (günde 500) | v6 çalışma zamanı hakemi + niyet seti (40 × 3 sürüm) | ≈ 220 |
-| Gemma 4 31B (günde 14.400) | 6 sürüm × ~92 eval hakem kararı + gerekçe seti + Gemma-NPC karşılaştırması | ≈ 740 (süreyi token sınırı değil 503'ler ve yanıt hızı belirler; `--sure` ile parça parça) |
+| Eval hakemi: 3.1 Flash-Lite (aynı 500'lük kota) | 6 sürüm × ~92 genel karar + açılma + içerik | ≈ 740 |
 | 3.8 Flash (günde 20) | v6, sızıntı setinden 20 vakalık alt küme | 20 |
 
 Darboğaz artık NPC modeli (3.5 Flash-Lite). Eval bu yüzden **iki güne yayılır**:
