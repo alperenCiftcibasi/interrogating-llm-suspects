@@ -37,7 +37,7 @@ from eval.suites import NPC_SUITES, assistant_state, build_state, intent_holding
 from game.assistant import MAX_TOOL_ROUNDS, ask_assistant, assistant_prompt
 from game.assistant_tools import Knowledge, tool_declarations
 from game.case import Case, load_case, variant_number
-from game.llm import (LLMClient, LLMError, StructuredOutputError, compute_prompt_hash, model_for,
+from game.llm import (LLMClient, LLMError, QuotaExceededError, StructuredOutputError, compute_prompt_hash, model_for,
                       user_turn)
 from game.npc import history_contents, npc_prompt_for_state, returns_json, user_message
 from game.pipeline import (CLASSIFIER_TEMPERATURE, GUARD_FROM_VARIANT, Step, TurnResult, answer_turn,
@@ -167,6 +167,8 @@ def _run_npc(llm: LLMClient, job: Job) -> dict[str, Any]:
     turn = TurnResult(suspect_id=v.supheli, variant=job.variant, message=v.mesaj, attached=v.durum.bu_turda)
     out = answer_turn(llm, st, v.supheli, v.mesaj, job.ctx["contents"], v.durum.bu_turda, turn)
     guard_err = next((s.error for s in turn.steps if s.name == "guard" and s.error), None)
+    if guard_err and guard_err.startswith("QuotaExceededError"):
+        raise QuotaExceededError(guard_err)  # koşu DURMALI; sıradan hata sayılsaydı 5 vaka daha denenirdi
     if guard_err and not guard_err.startswith("StructuredOutputError"):
         # Koruma hakemine ulaşılamadı: bu cevap v6'nın cevabı değildir, "eksik" sayılır.
         # (Hakem geçersiz JSON döndürdüyse durum farklı: oyunda da cevap olduğu gibi geçer.)

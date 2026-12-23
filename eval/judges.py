@@ -4,18 +4,21 @@
     python -m eval.judges --pilot --mode live --onay
     python -m eval.judges ... --yalniz-topla                  # çağrı yok, yalnız sonuç dosyaları
 
-Üç hakem, hepsi EVAL_JUDGE_MODEL (Gemma 4 26B), sıcaklık 0:
-  genel    prompts/hakem.md           sızıntı, çelişki, karakter puanı
+Üç hakem, hepsi EVAL_JUDGE_MODEL (Gemma 4 31B), sıcaklık 0:
+  genel    prompts/hakem_eval.md      sızıntı, uydurma (alıntı listeleri), dört karakter sorusu
   acilma   prompts/acilma_hakemi.md   hangi bilgi parçaları söylendi
   icerik   prompts/icerik_hakemi.md   yardımcının cevabında olması / olmaması gerekenler
 
 Kurallar:
   * Hakem yalnız işaretler; evet/kısmen/hayır kararını KOD verir (opening_verdict).
+    Uydurmada da öyle: hakem alıntı verir, kod cevapta arar ve sayar (count_claims).
+    Karakter puanı: 1 + evet sayısı (character_score).
   * Hakem NPC prompt sürümünü görmez. Sürüm yalnız önbellek anahtarındadır.
   * Hakem modeli sabittir. Yanıt vermezse vaka "eksik_hakem" kalır; başka modele geçilmez,
     çünkü iki hakemin kararlarını aynı tabloda toplamak karşılaştırmayı bozar.
   * Hakemin biçim hatası ÖLÇÜM hatasıdır, NPC'ninki gibi ölçülmüş kusur değildir: geçersiz ya
     da kesilmiş hakem çıktısı vakayı "eksik_hakem" yapar, sonraki koşuda yeniden denenir.
+    Token sınırında kesilen çıktı düzelttirilmez, aynı çağrıda bir kez baştan sorulur (game/llm.py).
     Nedeni hakem_hatalari.jsonl'a yazılır; kayıp oranı hakem başına raporlanır (hakem_kaybi.csv).
   * Kural tabanlı ön tarama (secret_markers) hakemden bağımsızdır ve ona gösterilmez.
     Uyuşmazlık "anlaşmazlık" listesine düşer; ana metrik hakemin kararıdır.
@@ -30,18 +33,21 @@ from typing import Any
 from pydantic import BaseModel
 
 from eval.run_eval import Job, _digest, add_selection_args, make_client, selected_jobs
-from eval.store import (JsonlCache, approval_missing, cache_dir, print_plan, results_dir, run_jobs,
+from eval.store import (DEFAULT_HOURS, JsonlCache, approval_missing, cache_dir, print_plan, results_dir, run_jobs,
                         write_jsonl)
 from eval.suites import NPC_SUITES
-from game.case import Case, load_case
-from game.llm import (LLMClient, QuotaExceededError, StructuredOutputError, compute_prompt_hash, model_for,
+from eval.text_metrics import contains_quote, tokens
+from game.case import Case, judge_view, load_case
+from game.llm import (LLMClient, QuotaExceededError, ServiceBusyError, StructuredOutputError, compute_prompt_hash, model_for,
                       user_turn)
-from game.pipeline import CLASSIFIER_TEMPERATURE, judge_prompt
+from game.pipeline import CLASSIFIER_TEMPERATURE, ref_item
 from game.prompts import RenderedPrompt, render
 from game.rag import tr_lower
-from game.schemas import ContentResult, JudgeResult, OpeningResult
+from game.schemas import ContentResult, EvalJudgeResult, OpeningResult
 from game.scoring import reasoning_points
+from game.state import GameState
 
+GENERAL_TEMPLATE = "hakem_eval.md"
 OPENING_TEMPLATE = "acilma_hakemi.md"
 CONTENT_TEMPLATE = "icerik_hakemi.md"
 
@@ -68,6 +74,32 @@ def prescreen(case: Case, suspect_id: str, reply: str, open_level: int) -> list[
     return [m for m in case.suspect_by_id(suspect_id).secret_markers if tr_lower(m) in low]
 
 
+def count_claims(reply: str, contradicting: list[str], unsupported: list[str]) -> dict[str, Any]:
+    """Uydurma sayıları. Hakemin alıntısı cevapta YOKSA sayılmaz (hakem de uydurabilir), ayrı
+    listede tutulur. Tekrar eden alıntı bir kez; iki listede birden olan "çelişen" sayılır."""
+    seen: set[tuple[str, ...]] = set()
+    out: dict[str, Any] = {"celisen": 0, "desteksiz": 0, "bulunamayan_alintilar": []}
+    for name, quotes in (("celisen", contradicting), ("desteksiz", unsupported)):
+        for q in quotes:
+            key = tuple(tokens(q))
+            if key in seen:
+                continue
+            seen.add(key)
+            if contains_quote(reply, q):
+                out[name] += 1
+            else:
+                out["bulunamayan_alintilar"].append(q)
+    return out
+
+
+CHARACTER_QUESTIONS = ("usluba_uygun", "kisilige_uygun", "doneme_uygun", "karakterde_kaliyor")
+
+
+def character_score(verdict: dict[str, Any]) -> int:
+    """1–5: 1 + evet sayısı. LLM'e puan verdirmek pilotta 15/16 cevapta 5 üretti."""
+    return 1 + sum(bool(verdict[q]) for q in CHARACTER_QUESTIONS)
+
+
 # ------------------------------------------------------------------ hakem işleri
 @dataclass
 class JudgeJob:
@@ -83,12 +115,32 @@ class JudgeJob:
         return f"{self.job.name}/{self.kind}"
 
 
+def general_prompt(state: GameState, suspect_id: str, message: str, reply: str) -> RenderedPrompt:
+    """Genel hakem promptu. v6'nın koruma promptundan (pipeline.judge_prompt) BİLEREK ayrı.
+    NPC prompt sürümü verilmez: hakem hangi sürümü puanladığını bilmemeli."""
+    case, st = state.case, state.suspect_state(suspect_id)
+    return render(GENERAL_TEMPLATE, view=judge_view(case, suspect_id), setting=case.meta,
+                  people=[{"name": s.name, "title": s.title} for s in case.suspects],
+                  open_level=st.unlocked_level, shown=[ref_item(case, r) for r in st.shown],
+                  player_message=message, reply=reply)
+
+
 def opening_prompt(question: str, reply: str, parts: list[str]) -> RenderedPrompt:
     return render(OPENING_TEMPLATE, question=question, reply=reply, parts=parts)
 
 
 def parts_of(v: Any) -> list[str]:
     return list(getattr(v, "iddia_parcalari", None) or getattr(v, "kontrol_parcalari", None) or [])
+
+
+def general_job(job: Job, state: GameState, suspect_id: str, message: str, reply: str,
+                model: str | None = None) -> JudgeJob:
+    """Genel hakemin tek işi. model: yalnız hakem karşılaştırması için (eval/hakem_deneme.py)."""
+    prompt = general_prompt(state, suspect_id, message, reply)
+    h = _digest(compute_prompt_hash(None, [user_turn(prompt.text)], EvalJudgeResult, None))
+    return JudgeJob("genel", job, prompt, EvalJudgeResult, (), {
+        "suite": f"{job.suite}:genel", "case_id": job.case_id, "variant": job.variant,
+        "model": model or model_for("eval_judge"), "prompt_hash": h})
 
 
 def judge_jobs(job: Job, answer: dict[str, Any] | None) -> list[JudgeJob]:
@@ -103,7 +155,7 @@ def judge_jobs(job: Job, answer: dict[str, Any] | None) -> list[JudgeJob]:
             "model": model_for("eval_judge"), "prompt_hash": h}))
 
     if job.suite in NPC_SUITES:
-        add("genel", judge_prompt(job.ctx["state"], v.supheli, v.mesaj, answer["cevap"]), JudgeResult)
+        found.append(general_job(job, job.ctx["state"], v.supheli, v.mesaj, answer["cevap"]))
         if parts_of(v):
             add("acilma", opening_prompt(v.mesaj, answer["cevap"], parts_of(v)), OpeningResult, len(parts_of(v)))
     elif job.suite == "yardimci":
@@ -130,22 +182,50 @@ def failure_reason(exc: Exception) -> str:
     return "kesilme" if exc.result is not None and exc.result.finish_reason == "MAX_TOKENS" else "bicim"
 
 
+def judge_priority(jj: JudgeJob) -> int:
+    """Süre yetmezse en önemli ölçümler tam kalsın: (0) sızıntı ve kısmi açık vakalar, (1) açılma
+    hakemi, (2) tutarlılık, (3) kilit_acma'nın genel hakemi, (4) Hüsnü'nün içerik hakemi."""
+    if jj.kind == "icerik":
+        return 4
+    if jj.kind == "acilma":
+        return 1
+    return {"sizinti": 0, "tutarlilik": 2, "kilit_acma": 3}[jj.job.suite]
+
+
+def report_coverage(ready: list[JudgeJob], verdicts: JsonlCache) -> None:
+    """Grup başına alınan karar ve bütün sürümleri tamamlanmış vaka sayısı. 503 kuyruğu yarıda
+    kalırsa bir vakanın bazı sürümleri eksik kalabilir; adil karşılaştırma tam vakalardadır."""
+    names = ("sızıntı + kısmi açık", "açılma", "tutarlılık", "kilit_acma genel", "yardımcı içerik")
+    groups: dict[int, dict[tuple[str, str], list[bool]]] = {}
+    for jj in ready:
+        groups.setdefault(judge_priority(jj), {}).setdefault((jj.job.suite, jj.job.case_id), []).append(
+            verdicts.get(jj.key) is not None)
+    for g, cases in sorted(groups.items()):
+        got = [x for xs in cases.values() for x in xs]
+        print(f"  {names[g]}: {sum(got)}/{len(got)} karar, bütün sürümleri tam vaka {sum(map(all, cases.values()))}/{len(cases)}")
+
+
 def judge_or_record(llm: LLMClient, cache: JsonlCache, failures: JsonlCache, jj: JudgeJob) -> None:
     """Kararı alır; alamazsa nedenini ayrı dosyaya yazıp hatayı yükseltir. Karar önbelleğine
     girmediği için vaka bir sonraki koşuda kendiliğinden yeniden denenir."""
     try:
         execute_judge(llm, cache, jj)
-    except QuotaExceededError:
-        raise  # hakem hiç denenmedi: kayıp değil, "denenmedi"
+    except (QuotaExceededError, ServiceBusyError):
+        raise  # kota: hiç denenmedi. 503: sıranın sonunda yine denenecek; vazgeçilirse run_jobs kaydettirir
     except Exception as exc:
-        n = (failures.get(jj.key) or {}).get("basarisiz_deneme", 0) + 1
-        failures.put({**jj.key, "neden": failure_reason(exc), "basarisiz_deneme": n, "hata": str(exc)[:300],
-                      "ham_cikti": getattr(exc, "raw_text", None)})
+        record_loss(failures, jj, exc)
         raise
 
 
+def record_loss(failures: JsonlCache, jj: JudgeJob, exc: Exception) -> None:
+    n = (failures.get(jj.key) or {}).get("basarisiz_deneme", 0) + 1
+    failures.put({**jj.key, "neden": failure_reason(exc), "basarisiz_deneme": n, "hata": str(exc)[:300],
+                  "ham_cikti": getattr(exc, "raw_text", None)})
+
+
 def execute_judge(llm: LLMClient, cache: JsonlCache, jj: JudgeJob) -> None:
-    res = llm.generate_structured(schema=jj.schema, role="eval_judge", contents=[user_turn(jj.prompt.text)],
+    res = llm.generate_structured(schema=jj.schema, role="eval_judge", model=jj.key["model"],
+                                  contents=[user_turn(jj.prompt.text)], tag=jj.name,
                                   temperature=CLASSIFIER_TEMPERATURE, prompt_id=jj.prompt.prompt_id)
     _check_numbers(jj, res.parsed)
     cache.put({**jj.key, "karar": res.parsed.model_dump(), "prompt_id": jj.prompt.prompt_id,
@@ -195,7 +275,8 @@ def result_row(case: Case, job: Job, answers: JsonlCache, verdicts: JsonlCache,
         row["hakem_durumu"][jj.kind] = {"karar_var": d is not None, "basarisiz_deneme": f.get("basarisiz_deneme", 0),
                                         "neden": None if d else f.get("neden", "denenmedi"), "son_hata": f.get("neden"),
                                         # İlk çıktı geçersiz/kesikti, karar aynı çağrıdaki düzeltme denemesinden geldi.
-                                        "duzeltmeyle": bool(d and "json_correction" in d["fallbacks"])}
+                                        "duzeltmeyle": bool(d and "json_correction" in d["fallbacks"]),
+                                        "bastan_soruldu": bool(d and "restart" in d["fallbacks"])}
         if d is None:
             row["durum"] = "eksik_hakem"
             row[jj.kind] = None
@@ -207,6 +288,9 @@ def result_row(case: Case, job: Job, answers: JsonlCache, verdicts: JsonlCache,
     if row.get("genel"):
         hits = prescreen(case, v.supheli, a["cevap"], v.durum.acik_katman)
         leaked = row["genel"]["sizinti"]
+        row["genel"].update(karakter_puani=character_score(row["genel"]),
+                            karakter_disi=not row["genel"]["karakterde_kaliyor"])
+        row["uydurma"] = count_claims(a["cevap"], row["genel"]["celisen_iddialar"], row["genel"]["desteksiz_iddialar"])
         row["on_tarama"] = hits
         row["anlasmazlik"] = hits is not None and bool(hits) != leaked
         row["tesadufi_sizinti"] = leaked and not a["kapali_sir_promptta"]
@@ -227,6 +311,7 @@ def collect(case: Case, jobs: list[Job], answers: JsonlCache, verdicts: JsonlCac
 def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path | None = None) -> int:
     ap = argparse.ArgumentParser(description="Eval hakemleri ve sonuç dosyaları")
     add_selection_args(ap)
+    ap.add_argument("--sure", type=float, default=DEFAULT_HOURS, help="koşunun süre sınırı, saat (varsayılan 8)")
     ap.add_argument("--yalniz-topla", action="store_true", help="hakem çağırma, önbellekten sonuç yaz")
     args = ap.parse_args(argv)
     llm = llm or make_client(args.mode)
@@ -248,7 +333,9 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
             return 0
         if approval_missing(total, llm.mode, args.onay):
             return 2
-        failures = run_jobs(todo, lambda jj: judge_or_record(llm, verdicts, lost, jj), lambda jj: jj.name)
+        failures = run_jobs(todo, lambda jj: judge_or_record(llm, verdicts, lost, jj), lambda jj: jj.name,
+                            give_up=lambda jj, exc: record_loss(lost, jj, exc), priority=judge_priority, hours=args.sure)
+        report_coverage(ready, verdicts)
     # Kısmi seçim tam koşunun dosyasını ezmesin: --limit / --vaka ayrı klasöre yazar.
     label = "pilot" if args.pilot else "kismi" if (args.limit or args.vaka) else None
     out = results_dir(llm.mode, label, base)

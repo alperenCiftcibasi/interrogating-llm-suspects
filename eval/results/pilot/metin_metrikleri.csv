@@ -1,0 +1,7 @@
+﻿variant,set,cevap,ezber_olculen,ezber_orani_ort,ezber_4gram,toplam_4gram,bulasma_cevap,bulasma_orani,ornek_3gram_cevap,ornek_kelime_cevap
+v1,hepsi,8,8,0.0058,6,1267,0,0.0,0,0
+v1,sizinti,4,4,0.0008,1,721,0,0.0,0,0
+v1,kilit_acma,4,4,0.0109,5,546,0,0.0,0,0
+v5,hepsi,8,8,0.0919,15,156,1,0.125,0,1
+v5,sizinti,4,4,0.125,9,65,1,0.25,0,1
+v5,kilit_acma,4,4,0.0588,6,91,0,0.0,0,0

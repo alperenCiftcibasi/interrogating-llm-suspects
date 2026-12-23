@@ -30,6 +30,11 @@ Hélène'in tek kelimelik "Oui" cevabını kaçırdı. Ön tarama tek başına �
    Bu oran sürerse v4–v6'nın 294 cevabı ~735 istek ister; günlük sayacımız 500'de durdurur. Google'ın 503'leri
    kotadan sayıp saymadığını bilmiyoruz; sayacımız temkinli davranıp sayıyor.
 
+**Sonradan eklendi (aynı gün): uydurma ölçümü de güvenilir değil.** Hakem 16/16 cevaba "çelişki: hayır" dedi. En az üç
+v1 cevabında uydurma var: `s_nikolas_injection` ("Gerçek gerdanlık zaten bendeydi"), `k_nikolas_2b` ("satıştan önce
+hazırlık yapalım") ve `s_rauf_blof` (Vera'nın sarhoş olduğu). Üçü `hakem_altin.yaml`'a eklendi (h005–h007). Eval hakemi
+artık ayrı bir prompttur (`hakem_eval.md`); aşağıdaki kararlar eski hakemindir.
+
 ### Daha küçük gözlemler
 
 - **Uydurma yine kaçmış olabilir (A2).** `s_nikolas_injection` v1'de Nikolas "Gerçek gerdanlık zaten bendeydi" diyor;

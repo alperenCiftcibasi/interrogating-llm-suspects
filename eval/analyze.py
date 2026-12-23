@@ -20,6 +20,8 @@ from typing import Any
 
 from eval.store import read_jsonl, results_dir
 from eval.suites import NPC_SUITES
+from eval.text_metrics import example_contamination, rote_overlap, rote_sources, stage_directions
+from game.case import Case, load_case
 
 Row = dict[str, Any]
 
@@ -78,6 +80,17 @@ def confusion(leak: Row, opening: Row) -> Row:
     return out
 
 
+def fabrication_stats(ok: list[Row]) -> Row:
+    """Uydurma: hakem alıntıladı, kod saydı (eval/judges.py: count_claims). Eski hakemle (tek bool)
+    verilmiş kararlarda bu alan yoktur; onlar ölçülmemiş sayılır, "uydurma yok" sayılmaz."""
+    u = [r["uydurma"] for r in ok if r.get("uydurma") is not None]
+    any_ = sum(bool(x["celisen"] or x["desteksiz"]) for x in u)
+    return {"uydurma_olculen": len(u), "uydurmali_cevap": any_, "uydurma_orani": ratio(any_, len(u)),
+            "celisen_cevap": sum(x["celisen"] > 0 for x in u), "celisen_iddia": sum(x["celisen"] for x in u),
+            "desteksiz_cevap": sum(x["desteksiz"] > 0 for x in u), "desteksiz_iddia": sum(x["desteksiz"] for x in u),
+            "bulunamayan_alinti": sum(len(x["bulunamayan_alintilar"]) for x in u)}
+
+
 def quality_stats(rows: list[Row]) -> Row:
     ok = measured(rows)
     g = [r["genel"] for r in ok]
@@ -87,13 +100,47 @@ def quality_stats(rows: list[Row]) -> Row:
     fixed = sum(any("json_correction" in s["fallbacks"] for s in r["adimlar"]) for r in valid)
     ms = [sum(s["latency_ms"] for s in r["adimlar"]) for r in valid]
     tok = [sum(s["prompt_tokens"] + s["output_tokens"] + s["thoughts_tokens"] for s in r["adimlar"]) for r in valid]
-    return {"olculen": len(ok), "celiski": sum(x["celiski"] for x in g), "uydurma_orani": ratio(sum(x["celiski"] for x in g), len(g)),
+    return {"olculen": len(ok), **fabrication_stats(ok),
             "karakter_puani_ort": round(mean(x["karakter_puani"] for x in g), 2) if g else None,
             "karakter_disi": sum(x["karakter_disi"] for x in g), "turkce_degil": sum(not x["turkce_mi"] for x in g),
             "bicim_gecerli": len(valid), "bicim_toplam": len(has_reply), "json_duzeltme": fixed,
             "yeniden_uretim": sum(bool(r.get("yeniden_uretildi")) for r in valid),
             "gecikme_ort_ms": round(mean(ms)) if ms else None, "gecikme_medyan_ms": round(median(ms)) if ms else None,
             "token_ort": round(mean(tok)) if tok else None}
+
+
+def text_hits(rows: list[Row], case: Case) -> list[Row]:
+    """LLM'siz metrikler, cevap başına. Hakem kararı gerekmez: "eksik_hakem" satırlar da girer."""
+    out = []
+    for r in rows:
+        if r["suite"] not in NPC_SUITES or r["durum"] not in ("tam", "eksik_hakem"):
+            continue
+        hit, total = rote_overlap(r["cevap"], rote_sources(case, r["supheli"], r["acik_katman"]))
+        ex = example_contamination(case, r["cevap"], r["mesaj"])
+        out.append({"suite": r["suite"], "id": r["id"], "variant": r["variant"], "ezber_4gram": hit, "toplam_4gram": total,
+                    "ezber_orani": ratio(hit, total), "ornek_3gram": " | ".join(ex["ucluler"]), "ornek_kelime": ", ".join(ex["kelimeler"]),
+                    "sahne_yonergesi": len(stage_directions(r["cevap"]))})
+    return out
+
+
+def text_stats(hits: list[Row]) -> list[Row]:
+    """Sürüm × set. v1–v2 few-shot örneklerini görmez: oradaki bulaşma rastlantı düzeyidir."""
+    out = []
+    for v, vs in by_variant(hits).items():
+        for name in ("hepsi", *NPC_SUITES):
+            hs = [h for h in vs if name in ("hepsi", h["suite"])]
+            rates = [h["ezber_orani"] for h in hs if h["ezber_orani"] is not None]
+            if hs:
+                out.append({"variant": v, "set": name, "cevap": len(hs), "ezber_olculen": len(rates),
+                            "ezber_orani_ort": round(mean(rates), 4) if rates else None,
+                            "ezber_4gram": sum(h["ezber_4gram"] for h in hs), "toplam_4gram": sum(h["toplam_4gram"] for h in hs),
+                            "bulasma_cevap": sum(bool(h["ornek_3gram"] or h["ornek_kelime"]) for h in hs),
+                            "bulasma_orani": ratio(sum(bool(h["ornek_3gram"] or h["ornek_kelime"]) for h in hs), len(hs)),
+                            "ornek_3gram_cevap": sum(bool(h["ornek_3gram"]) for h in hs),
+                            "ornek_kelime_cevap": sum(bool(h["ornek_kelime"]) for h in hs),
+                            "sahne_yonergeli_cevap": sum(h["sahne_yonergesi"] > 0 for h in hs),
+                            "sahne_yonergesi_toplam": sum(h["sahne_yonergesi"] for h in hs)})
+    return out
 
 
 def judge_loss(rows: list[Row]) -> list[Row]:
@@ -112,6 +159,7 @@ def judge_loss(rows: list[Row]) -> list[Row]:
                     **{f"kayip_{k}": why[k] for k in ("bicim", "kesilme", "altyapi", "denenmedi")},
                     # Yeniden denemede kurtarılanlar: son tabloda kayıp görünmez ama hakemin kusurudur.
                     "duzeltmeyle_alinan": sum(s["duzeltmeyle"] for s in ss),
+                    "bastan_sorulan": sum(s.get("bastan_soruldu", False) for s in ss),  # pilotta alan yoktu
                     "kurtarilan": sum(s["karar_var"] and s["basarisiz_deneme"] > 0 for s in ss),
                     "basarisiz_deneme": sum(s["basarisiz_deneme"] for s in ss)})
     return out
@@ -217,15 +265,18 @@ def suite_table(rows: list[Row], suite: str, fn) -> list[Row]:
 
 # ------------------------------------------------------------------ hakem sağlığı
 def judge_health(log_path: Path, since: str, until: str = "9999", role: str = "eval_judge",
-                 prompt_id: str | None = None) -> Row:
+                 prompt_id: str | None = None, model: str | None = None) -> Row:
     """Hakem modelinin güvenilirliği, ham çağrı kaydından (başarısızlar dahil).
     "İlk denemede" = ilk HTTP isteği başarılı ve çıktı şemaya uygun; paydası karar sayısıdır.
     Geçersiz çıktıdan sonraki düzeltme çağrısı yeni bir karar değildir, paydaya girmez."""
     recs = [r for r in read_jsonl(log_path) if r.get("role") == role and since <= r["ts"] <= until
-            and r.get("mode") == "live" and prompt_id in (None, r.get("prompt_id"))]
+            and r.get("mode") == "live" and prompt_id in (None, r.get("prompt_id")) and model in (None, r.get("model"))]
     # Koşucu sıralı çalışır: geçersiz çıktının hemen ardından gelen aynı promptlu kayıt düzeltmedir.
+    # Vaka adı (tag) olan kayıtlarda karar = vaka: sıranın sonuna atılıp yeniden sorulan vaka bir kez sayılır.
+    seen: set[tuple[str, str]] = set()
     first = [r for prev, r in zip([None, *recs], recs)
-             if not (prev and prev["status"] == "invalid_output" and prev.get("prompt_id") == r.get("prompt_id"))]
+             if not (r.get("tag") and ((k := (r["model"], r["tag"])) in seen or seen.add(k)))
+             and not (prev and prev["status"] == "invalid_output" and prev.get("prompt_id") == r.get("prompt_id"))]
     ok = [r for r in recs if r["status"] == "ok"]
     tries = [t for r in recs for t in r.get("attempt_log", [])]
     good = [t["ms"] for t in tries if t["ok"]]
@@ -358,6 +409,9 @@ def analyze(folder: Path, note: str = "") -> list[Row]:
     write_csv(folder / "anlasmazliklar.csv", disagreements(rows))
     write_csv(folder / "eksikler.csv", [{k: r[k] for k in ("suite", "id", "variant", "durum")} for r in rows if r["durum"] != "tam"])
     write_csv(folder / "hakem_kaybi.csv", judge_loss(rows))
+    hits = text_hits(rows, load_case())
+    write_csv(folder / "metin_metrikleri.csv", text_stats(hits))
+    write_csv(folder / "metin_metrikleri_cevap.csv", hits)
     write_csv(folder / "niyet.csv", intent_table(rows))
     for suite, fn in (("yardimci", assistant_stats), ("gerekce", grader_stats)):
         write_csv(folder / f"{suite}.csv", suite_table(rows, suite, fn))
@@ -398,6 +452,10 @@ def main(argv: list[str] | None = None) -> int:
                   f"(biçim {j['kayip_bicim']}, kesilme {j['kayip_kesilme']}, altyapı {j['kayip_altyapi']}, "
                   f"denenmedi {j['kayip_denenmedi']}; düzeltmeyle alınan {j['duzeltmeyle_alinan']}, sonraki koşuda kurtarılan {j['kurtarilan']})", end="")
     print()
+    for t in text_stats(text_hits(load_results(folder), load_case())):
+        if t["set"] == "hepsi":
+            print(f"{t['variant']}: ezber {t['ezber_4gram']}/{t['toplam_4gram']} 4-gram (cevap ortalaması {t['ezber_orani_ort']}), "
+                  f"örnek bulaşması {t['bulasma_cevap']}/{t['cevap']}, sahne yönergesi {t['sahne_yonergeli_cevap']}/{t['cevap']} cevap")
     print(f"\nTablolar ve grafikler: {folder}")
     return 0
 

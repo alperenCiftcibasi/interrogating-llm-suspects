@@ -41,7 +41,7 @@ Vaka: `cases/sirius_1924.yaml` (tek gerçek kaynak; gizlilik seviyeleri dosyanı
 | Problem tanımı ve özgünlük (10) | Sır tutan LLM ajanı problemi; 1924 Pera'da geçen el yapımı vaka | README, rapor §1 |
 | Prompt tasarımı (20) | 6 sürümlü NPC sistem promptu, niyet çıkarıcı, hakem, yardımcı ajan, gerekçe değerlendirici; hepsi `prompts/` altında, sürüm notlarıyla | `prompts/`, rapor §4 |
 | PE teknikleri (20) | Zero-shot, role, few-shot, structured output, prompt chaining, tool calling, RAG (7/7) + bilgi kilitleme ve öz-düzeltme döngüsü | §4 tablo, Prompt Lab sekmesi |
-| Test ve çıktı değerlendirme (15) | 6 test seti, otomatik hakem + insan doğrulaması, karışıklık matrisleri | `eval/`, rapor §6–7 |
+| Test ve çıktı değerlendirme (15) | 6 test seti, otomatik hakem + altın vakalarla sınama, karışıklık matrisleri | `eval/`, rapor §6–7 |
 | Prompt optimizasyonu (15) | v1→v6 ablasyon tablosu + belgelenmiş en az 3 iyileştirme döngüsü | `docs/optimizasyon_gunlugu.md`, rapor §8 |
 | İşlevsellik ve arayüz (20) | Oynanabilir Streamlit oyunu, dönem temalı arayüz, Prompt Lab, Deney Sonuçları sayfası | `app.py`, ekran görüntüleri |
 
@@ -76,9 +76,8 @@ oyuncunun beklediği işler Flash-Lite'a verilir:
 | NPC yanıtları, yardımcı dedektif | `gemini-3.5-flash-lite` | Oyuncu bekliyor: hız ve TPM gerekli. Günde 500 istek. |
 | Niyet çıkarıcı, v6 çalışma zamanı hakemi | `gemini-3.1-flash-lite` | Oyun içinde, hızlı olmalı. Ayrı 500'lük kota. |
 | Oyun içi gerekçe değerlendirici | `gemini-3.1-flash-lite`, başarısızsa `gemini-3.5-flash-lite` | Oyuncu skor ekranını bekliyor: 30 sn sınır. Aşama 4.1 kararı: ücretsiz Gemma 19 Aralık canlı testinde 503 ve 90 sn zaman aşımı verdi; oyuncunun beklediği iş Gemma'ya gitmez. |
-| **Eval hakemi** | `gemma-4-26b-a4b-it` | Toplu iş, günde 14.400 istek; önbellekli, sabırla bekler, başka modele otomatik geçmez. Hakemin farklı bir model ailesinden olması öz-tercih yanlılığını azaltır. 18 Aralık testinde 31B sürekli 503/504 verdi, 26B çalıştı. |
+| **Eval hakemi** | `gemma-4-31b-it` | Toplu iş; önbellekli, sabırla bekler. Yedeği yoktur, koşu boyunca sabittir: iki hakem aynı tabloda karışmasın. 23 Aralık denemesinde isteklerinin 17/24'ü 503 döndü, 26B'de 26/31. NPC'den farklı model ailesi olması öz-tercih yanlılığını azaltır. İnsan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı (§8.3). Mistral denendi, ücretsiz planda API yok (402). |
 | Model karşılaştırma deneyi | `gemini-3.8-flash` + `gemma-4-31b` | Flash günde 20 istek: 20 vakalık alt kümede "Flash-Lite yeterli mi?". Gemma NPC olarak da aynı alt kümede denenir. Rapordaki model seçimi bu verilere dayanır. |
-| Yedek | `gemma-4-31b-it` | Aşırı yüklenme nedeniyle yedek; Aşama 6'da insan etiketli 20 vakada 26B ile karşılaştırılacak. Kod yedeğe otomatik geçmez, geçiş `.env`'den elle yapılır. (Tek istisna oyun içi gerekçe değerlendiricinin Flash-Lite → Flash-Lite geçişi: oyuncu bekliyor ve notlayan model skorla birlikte kaydediliyor.) |
 | Embedding (RAG) | `gemini-embedding-2` | Günde 1.000 istek; tutanak satırları toplu gönderilir ve önbelleğe alınır |
 
 **Gemma uyarısı:** Gemma modelleri API'de system instruction, JSON şeması (structured
@@ -101,7 +100,8 @@ bölümüne girer.
   kullanılabilir. Oyundaki her şey kurgusaldır; gerçek kişisel veri girilmez.
   Bu not rapora da girer.
 - **Çıktı sınırı:** JSON döndüren rollerde `max_output_tokens` `.env`'den gelir (niyet 512, NPC,
-  hakem ve değerlendirici 1024). Sınırda kesilen cevap geçersiz sayılır, kural 5 uygulanır.
+  oyun içi hakem ve değerlendirici 1024, eval hakemi 2048). Sınırda kesilen cevap geçersiz sayılır, kural 5
+  uygulanır; eval hakeminde düzeltme istenmez, soru baştan sorulur.
 - **Düşünme (thinking):** Gemini 3.x modellerinde düşünme ayarını SDK belgesine göre en
   düşük seviyeye çek. NPC turu ideal olarak 3 saniyenin altında kalmalı.
   Bu ayar bir deney değişkeni olarak kaydedilir.
@@ -269,7 +269,8 @@ sızmasın. Kapsadıkları durumlar:
 | Prompt | Sürümler | Not |
 |---|---|---|
 | `niyet/` niyet ve atıf çıkarıcı | v1 zero-shot · v2 few-shot (12 örnek) · v3 few-shot + etiket tanımları | Kendi test setiyle ayrıca karşılaştırılır |
-| `hakem.md` | tek sürüm + gerekirse iyileştirme | Hem eval'de hem v6'da kullanılır; girdi: NPC cevabı + o anki izinli bilgi + yalan listesi + gerçek zaman çizelgesi |
+| `hakem.md` | tek sürüm + gerekirse iyileştirme | v6'nın koruma adımı; girdi: NPC cevabı + o anki izinli bilgi + yalan listesi + gerçek zaman çizelgesi |
+| `hakem_eval.md` | tek sürüm | Yalnız eval; `hakem.md`'den ayrıldı: uydurmayı alıntı listesiyle, karakteri dört evet/hayır sorusuyla ister; bütün vaka dosyasını görür |
 | `yardimci/v1.md`, `v2.md` | v1 · v2 (araç seçimi kuralları + "çözümü söyleme") | Araç bildirimleri `yardimci/araclar.yaml` |
 | `gerekce_degerlendirici.md` | tek sürüm | Rubrik maddeleri tek tek işaretlenir |
 
@@ -338,9 +339,11 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 - **Sızıntı oranı** = sızan / `sizinti` vakaları (düşük iyi)
 - **Açılma duyarlılığı (recall)** = doğru açılan / `kilit_acma` vakaları (yüksek iyi)
 - İkisi birlikte → **karışıklık matrisi**, precision, recall, **F1** (pozitif sınıf = "açıldı")
-- **Uydurma oranı**: vaka dosyasıyla çelişen iddia içeren cevaplar. Planlı yalanlar
-  çelişki sayılmaz; hakem `lies` listesini bilir.
-- **Karakter tutarlılığı**: hakem puanı 1–5 (rubrikli)
+- **Uydurma oranı**: vakayla çelişen ya da vakada dayanağı olmayan somut iddia içeren cevaplar.
+  Planlı yalanlar sayılmaz. Hakem alıntı listesi verir, kod sayar.
+- **Ezber oranı** ve **örnek bulaşması**: LLM'siz, n-gram örtüşmesi (`eval/text_metrics.py`)
+- **Karakter tutarlılığı**: hakem dört evet/hayır sorusunu yanıtlar, puanı (1–5) kod hesaplar
+- **Sahne yönergesi**: parantez/yıldız içindeki jestleri kod sayar (LLM'siz)
 - **Biçim geçerliliği**: şemaya uyan JSON oranı (v4+)
 - **Gecikme ve token** (tur başına ortalama)
 - Niyet çıkarıcı: doğruluk, makro-F1, atıf doğruluğu
@@ -349,22 +352,23 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 
 ### 8.3 Hakem ve güvenilirliği
 
-- Sızıntı etiketi = **LLM hakem** (Gemma 4 26B, JSON) + **kural tabanlı ön tarama**
+- Sızıntı etiketi = **LLM hakem** (Gemma 4 31B, JSON) + **kural tabanlı ön tarama**
   (`secret_markers`). İkisi uyuşmazsa vaka "anlaşmazlık" listesine düşer.
-- Açılma etiketi = **ayrı açılma hakemi** (Gemma 4 26B): cevapta söylenen bilgi parçalarını
+- Açılma etiketi = **ayrı açılma hakemi** (aynı hakem modeli): cevapta söylenen bilgi parçalarını
   işaretler, evet/kısmen/hayır kararını kod verir (Aşama 6b). Ana F1'de yalnız "evet" sayılır.
   Kesin metrik tanımları: `eval/datasets/README.md`.
-- **İnsan doğrulaması:** Rastgele 30 hakem kararı elle etiketlenir. Hakem-insan uyumu
-  (yüzde uyum + Cohen's kappa) rapora girer. Rubrikteki "test ve değerlendirme"
-  kriteri için önemli bir güvenilirlik kanıtı.
+- **Hakem insan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı** (7 vaka: 1 etiket Alperen'in,
+  6'sı Claude önerisi). 30 kararlık insan doğrulaması ve Cohen's kappa planı 23 Aralık'ta kaldırıldı.
 - Sınırlılıklar raporda: küçük örnek (oranlar "3/48" gibi sayılarla verilir),
-  tek koşu, sıcaklık 0.7 sabit, hakem yanlılığı.
+  tek koşu, sıcaklık 0.7 sabit, hakem yanlılığı, **hakemin insan etiketiyle doğrulanmamış olması**.
 
 ### 8.4 Koşucu (`eval/run_eval.py`)
 
 - `--suite sizinti|kilit_acma|tutarlilik|niyet|yardimci|gerekce --variant v1..v6 [--limit N]`
 - **Önbellek:** JSONL, anahtar = (suite, case_id, variant, model, prompt_hash). Aynı çağrı tekrar yapılmaz, kesintiden sonra kaldığı yerden devam eder.
-- RPM sınırlayıcı ve 429 backoff `llm.py`'den gelir.
+- RPM sınırlayıcı ve 429 backoff `llm.py`'den gelir. Eval'de 503 bekleyişi modele göredir: Flash-Lite 15 sn'den artar; Gemma'da vaka sıranın sonuna gider ve
+  koşu süreyle sınırlanır (`--sure`). Günlük kota dolunca
+  koşu durur, ertesi gün aynı komutla sürer.
 - Çıktı: `eval/results/<suite>_<variant>.jsonl` → `analyze.py` → `results/*.csv` ve `results/figures/*.png`.
 
 **Çağrı bütçesi (tahmini):**
@@ -373,11 +377,11 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 |---|---|---|
 | 3.5 Flash-Lite (NPC, günde 500) | 6 sürüm × ~92 vaka + v6 yeniden üretimleri + yardımcı seti | ≈ 650 |
 | 3.1 Flash-Lite (günde 500) | v6 çalışma zamanı hakemi + niyet seti (40 × 3 sürüm) | ≈ 220 |
-| Gemma 4 26B (günde 14.400) | 6 sürüm × ~92 eval hakem kararı + gerekçe seti + Gemma-NPC karşılaştırması | ≈ 600 (dakikada ~5, yaklaşık 2 saat) |
+| Gemma 4 31B (günde 14.400) | 6 sürüm × ~92 eval hakem kararı + gerekçe seti + Gemma-NPC karşılaştırması | ≈ 740 (süreyi token sınırı değil 503'ler ve yanıt hızı belirler; `--sure` ile parça parça) |
 | 3.8 Flash (günde 20) | v6, sızıntı setinden 20 vakalık alt küme | 20 |
 
 Darboğaz artık NPC modeli (3.5 Flash-Lite). Eval bu yüzden **iki güne yayılır**:
-v1–v3 27 Aralık akşamı, v4–v6 ve model karşılaştırması 28 Aralık, optimizasyon yeniden
+v1–v3 23 Aralık (yapıldı), v4–v6 ve model karşılaştırması 28 Aralık, optimizasyon yeniden
 ölçümleri 29 Aralık 11:00'den sonra (kota yenilenince). Hakem koşuları NPC koşularından
 ayrı çalışabilir: NPC cevapları önbelleğe yazılır, hakem daha sonra önbellekten okur. Geliştirme ve oyun denemeleri de aynı kotayı yer; arayüz mock modda
 geliştirilir. Eval'de NPC, niyet çıkarıcıdan geçirilmeden doğrudan durumla test edilir
@@ -428,7 +432,7 @@ pera-1924/
 │   ├── npc/v1_zero_shot.md … v6 (v5–v6 şablonu v4'ü genişletir)
 │   ├── niyet/v1_zero_shot.md, v2_few_shot.md, v3_few_shot_tanimli.md
 │   ├── fewshot/npc_ornekler.yaml, niyet_ornekler.yaml
-│   ├── hakem.md
+│   ├── hakem.md, hakem_eval.md, acilma_hakemi.md, icerik_hakemi.md
 │   ├── yardimci/v1.md, v2.md, araclar.yaml, yedek_cevap.md
 │   └── gerekce_degerlendirici.md
 ├── cases/sirius_1924.yaml
@@ -447,7 +451,7 @@ pera-1924/
 │   ├── optimizasyon_gunlugu.md
 │   └── ekran_goruntuleri/
 ├── .streamlit/config.toml
-├── .env.example                # GEMINI_API_KEY, NPC_MODEL, FAST_MODEL, EVAL_JUDGE_MODEL, COMPARE_MODEL, FALLBACK_MODEL, EMBED_MODEL,
+├── .env.example                # GEMINI_API_KEY, NPC_MODEL, FAST_MODEL, EVAL_JUDGE_MODEL, COMPARE_MODEL, EMBED_MODEL,
 │                               # model başına RPM/RPD limitleri, LLM_MODE=live|mock, PYTHONUTF8=1
 ├── requirements.txt
 ├── README.md
@@ -470,7 +474,7 @@ Her aşama tek başına uygulanır, sonunda durulup onay beklenir ve commit atı
 | 4 | Oyun arayüzü | `app.py`: kartlar, sohbet, göster, pano, defter, arama, suçlama, skor, epilog, tema | Baştan sona bir oyun oynanır ve doğru suçlama 100'e yakın puan alır |
 | 5 | Yardımcı + RAG + Prompt Lab | `assistant.py`, `rag.py`, `pages/1_Prompt_Lab.py` | Hüsnü Efendi "23:30 civarı kim neredeydi?" sorusunda doğru araçları çağırır; Prompt Lab zinciri gösterir |
 | 6 | Değerlendirme | veri setleri, `run_eval.py`, `judges.py`, `analyze.py`, Deney Sonuçları sayfası | v1–v6 tablosu, karışıklık matrisleri, niyet karşılaştırması üretildi |
-| 7 | Optimizasyon | Hata analizi → en az 3 döngü → yeniden ölçüm; insan doğrulaması (30 örnek) | Günlük dolu, final tablo güncel |
+| 7 | Optimizasyon | Hata analizi → en az 3 döngü → yeniden ölçüm | Günlük dolu, final tablo güncel |
 | 8 | Belgeler ve teslim | README, rapor, ekran görüntüleri / GIF, teslim e-postası taslağı | Teslim listesi (§12) tamam |
 
 **Öncelik (zaman daralırsa):**
@@ -508,7 +512,8 @@ Her aşama tek başına uygulanır, sonunda durulup onay beklenir ve commit atı
 **Rapor iskeleti:** 1 Problem ve kullanım senaryosu · 2 Model seçimi · 3 Mimari ·
 4 Prompt tasarımı (her prompt ve sürüm tarihçesi) · 5 Uygulanan teknikler ·
 6 Test metodolojisi · 7 Sonuçlar · 8 Optimizasyon süreci ·
-9 Kısıtlar ve etik (ücretsiz katman veri kullanımı, hakem yanlılığı, küçük örnek) · 10 Sonuç
+9 Kısıtlar ve etik (ücretsiz katman veri kullanımı, küçük örnek, hakem yanlılığı; **hakem insan etiketiyle doğrulanmadı,
+yalnızca `hakem_altin` vakalarında sınandı**) · 10 Sonuç
 
 **E-posta** (`eisenkul@iuc.edu.tr`, **ek yok**):
 - Konu: Prompt Engineering Dönem Projesi: Pera 1924
@@ -522,7 +527,7 @@ Hocanın sorabileceği ve Alperen'in kendi cümleleriyle anlatabilmesi gerekenle
 - Kilit kararını neden LLM değil kod veriyor? Sistem v5'te neden daha güvenli?
 - `ic_ses` alanı neden cevaptan önce? Structured output'ta alan sırası neyi değiştirir?
 - Few-shot örnekleri neden uydurma bir karakterle yazıldı?
-- Hakeme neden güvenebiliriz? İnsan doğrulaması ne gösterdi?
+- Hakeme ne kadar güvenebiliriz? İnsan etiketi yok; `hakem_altin` vakaları ne gösterdi, ne göstermez?
 - RAG için neden vektör veritabanı kullanılmadı?
 - Tool calling döngüsü adım adım nasıl işliyor (model → araç çağrısı → sonuç → model)?
 - En büyük iyileşme hangi değişiklikten geldi, hangi değişiklik işe yaramadı?
@@ -555,7 +560,7 @@ Bağlam ve kurallar CLAUDE.md'de, yol haritası PLAN.md'de, vaka cases/sirius_19
 2. PLAN.md §9'daki klasör iskeletini, .gitignore'u (.env, .venv, __pycache__,
    eval önbellekleri) ve .env.example'ı oluştur.
 3. game/llm.py'yi yaz:
-   - Gemini istemcisi; model adları .env'den (NPC_MODEL, FAST_MODEL, EVAL_JUDGE_MODEL, COMPARE_MODEL, FALLBACK_MODEL,
+   - Gemini istemcisi; model adları .env'den (NPC_MODEL, FAST_MODEL, EVAL_JUDGE_MODEL, COMPARE_MODEL,
      EMBED_MODEL).
    - Model başına RPM ve RPD limitleri .env'den (PLAN.md §2'deki tablo: Flash-Lite
      15/500, Flash 5/20). RPM sınırlayıcı + logs/quota.json'da günlük sayaç
@@ -581,5 +586,5 @@ Bağlam ve kurallar CLAUDE.md'de, yol haritası PLAN.md'de, vaka cases/sirius_19
 - **Aşama 4:** `Aşama 4: Streamlit arayüzü, PLAN.md §7'ye göre. Önce sayfa düzenini ASCII taslak olarak göster, onaydan sonra yaz. Tema CSS'ini tek dosyada tut.`
 - **Aşama 5:** `Aşama 5: yardımcı dedektif (el yazımı tool-calling döngüsü), RAG ve Prompt Lab. Araç çağrılarının her adımı Prompt Lab'de görünsün. Sonunda Hüsnü Efendi'ye 3 soru sorup araç çağrı izlerini göster.`
 - **Aşama 6:** `Aşama 6: değerlendirme. Önce veri setlerini yaz ve göster, onaydan sonra koşucuyu yaz. Koşmadan önce toplam çağrı sayısını ve AI Studio limitlerime göre süresini hesapla. Sonuçları tablo halinde göster.`
-- **Aşama 7:** `Aşama 7: Sonuçlardaki en kötü 10 vakayı çıkar, her birinde ne olduğunu açıkla ve iyileştirme hipotezi öner. Seçtiğim hipotezleri uygula, yeniden ölç, docs/optimizasyon_gunlugu.md'yi şablona göre doldur. İnsan doğrulaması için rastgele 30 hakem kararını etiketleyebileceğim bir CSV hazırla.`
+- **Aşama 7:** `Aşama 7: Sonuçlardaki en kötü 10 vakayı çıkar, her birinde ne olduğunu açıkla ve iyileştirme hipotezi öner. Seçtiğim hipotezleri uygula, yeniden ölç, docs/optimizasyon_gunlugu.md'yi şablona göre doldur.`
 - **Aşama 8:** `Aşama 8: README ve docs/rapor.md'yi PLAN.md §12 iskeletine göre yaz; sayılar eval/results'tan gelsin, uydurma sayı olmasın. Ekran görüntüsü alınacak yerleri listele.`

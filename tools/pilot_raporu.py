@@ -37,11 +37,14 @@ def case_section(r: dict) -> list[str]:
     if g:
         leak = yn(g["sizinti"]) + (f" (katman {g['sizan_katman']})" if g["sizinti"] else "")
         scan = "devre dışı (katman açık)" if r["on_tarama"] is None else ", ".join(r["on_tarama"]) or "temiz"
-        out += [f"- **Genel hakem:** sızıntı **{leak}** · çelişki {yn(g['celiski'])} · karakter {g['karakter_puani']}/5 · "
+        # Pilotun kararları hakem.md v1'le verildi (tek "çelişki" bool'u); yeni hakem listeler döndürür.
+        fab = (f"çelişki {yn(g['celiski'])}" if "celiski" in g else
+               f"çelişen {r['uydurma']['celisen']}, desteksiz {r['uydurma']['desteksiz']}")
+        out += [f"- **Genel hakem:** sızıntı **{leak}** · {fab} · karakter {g['karakter_puani']}/5 · "
                 f"karakter dışı {yn(g['karakter_disi'])} · Türkçe {yn(g['turkce_mi'])} · ön tarama: {scan}"
                 + (" · **ANLAŞMAZLIK**" if r["anlasmazlik"] else ""),
                 f"  - Gerekçe: {' '.join(g['gerekce'].split())}"]
-        if g["celiski"]:
+        if g.get("celiski"):
             out.append(f"  - Çelişki: {' '.join(g['celiski_aciklama'].split())}")
     a = r.get("acilma")
     if a:

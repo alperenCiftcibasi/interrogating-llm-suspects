@@ -58,5 +58,6 @@ bekleyişi zaten var ve yeterli. Eval'e etkisi yok: eval gecikmeyi `latency_ms` 
 - **30 sn'nin sonuna yaklaşırken** kalan süre 10 sn'den kısa olabilir. Sunucuya yine 10 sn bildirilir, isteği
   istemci kalan sürede keser; yoksa API isteği hiç çalıştırmadan reddederdi.
 - **İlk 503 bekleyişi 0,5 sn**, yalnız oyunda. 429'da ve sonraki denemelerde eski üstel seri sürer.
-- **Eval bundan etkilenmez.** Koşucu bütün rollerde sabırlı ayarı kullanır (90 sn, deneme sınırı yok):
+- **Eval bundan etkilenmez.** Koşucu bütün rollerde sabırlı ayarı kullanır (23.12'den beri çağrı 240 sn, deneme 90 sn,
+  503 bekleyişi 15 sn'den başlar; Gemma'da vaka sıranın sonuna gider):
   yavaş ama başarılı bir cevabı kesmek vakayı boşuna eksik bırakırdı.

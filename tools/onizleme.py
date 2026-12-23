@@ -17,6 +17,8 @@ from game.npc import build_npc_prompt, ref_item
 from game.prompts import RenderedPrompt, load_yaml_prompt, render, render_prompt
 from game.state import GameState
 from eval.gold import gold_reasoning_cases, grader_prompt_for_gold
+from eval.judges import general_prompt
+from eval.suites import build_state, load_suite
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "onizleme"
 CALIBRATION_TOKENS = 122  # Aşama 1 canlı duman testi, prompt_token_count
@@ -57,6 +59,12 @@ def samples(case) -> list[tuple[str, str, RenderedPrompt]]:
                 render("hakem.md", view=judge_view(case, "nikolas"), open_level=1,
                        shown=[ref_item(case, "evidence:santral_defteri")],
                        player_message="Taşlar sahte miydi? Siz mi değiştirdiniz?", reply=reply)))
+
+    # Eval hakemi: pilotta hakemin uydurmayı kaçırdığı altın vaka (h006).
+    v = next(x for x in load_suite("kilit_acma") if x.id == "k_nikolas_2b")
+    out.append(("hakem_eval_ornek", "Eval'in genel hakemi · k_nikolas_2b, açık katman 2 · pilottaki v1 cevabının ilgili cümlesi",
+                general_prompt(build_state(case, v, "v6"), v.supheli, v.mesaj,
+                               'Amcam beni telefonda arayıp "Gece yarısı yukarı gel, satıştan önce hazırlık yapalım" dedi, hepsi bu!')))
 
     # Gerekçe değerlendirici: altın vaka g001 (eval/datasets/gerekce.yaml) tek kaynak.
     g = gold_reasoning_cases()[0]

@@ -13,9 +13,10 @@ import yaml
 from jinja2 import UndefinedError
 
 import game.prompts as P
+from eval.text_metrics import contains_quote
 from game.case import judge_view, npc_view
 from game.npc import NPC_TEMPLATES, build_npc_prompt, returns_json, template_for
-from game.schemas import IntentResult, JudgeResult, NpcReply
+from game.schemas import EvalJudgeResult, IntentResult, JudgeResult, NpcReply
 from game.state import GameState
 from tests.test_privacy import always_secret_texts, dump  # aynı düz metin tarayıcı
 
@@ -102,7 +103,7 @@ def test_all_md_prompts_have_valid_front_matter():
     ids = {f.id for f in P.list_prompts()}
     expected = {"npc.v1_zero_shot", "npc.v2_role", "npc.v3_few_shot", "npc.v4_json", "npc.v5_gated",
                 "npc.v6_guarded", "niyet.v1_zero_shot", "niyet.v2_few_shot",
-                "niyet.v3_few_shot_tanimli", "hakem", "altyapi.deneme"}
+                "niyet.v3_few_shot_tanimli", "hakem", "hakem_eval", "altyapi.deneme"}
     assert expected <= ids
 
 
@@ -125,7 +126,7 @@ def test_judge_result_reasoning_comes_first():
         "karakter_puani", "karakter_disi", "turkce_mi"]
 
 
-@pytest.mark.parametrize("model", [NpcReply, IntentResult, JudgeResult])
+@pytest.mark.parametrize("model", [NpcReply, IntentResult, JudgeResult, EvalJudgeResult])
 def test_every_schema_field_carries_a_turkish_description(model):
     for name, prop in model.model_json_schema()["properties"].items():
         assert len(prop.get("description", "")) > 20, (model.__name__, name)
@@ -502,6 +503,12 @@ def test_hakem_gold_set_is_consistent(case):
             assert b["sizinti"] == (b.get("sizan_katman") is not None)
             if b["sizinti"]:
                 assert v["acik_katman"] < b["sizan_katman"] <= len(s.layers)  # yalnız KAPALI katman sızar
+        # Alıntı etiketleri cevapta birebir bulunmalı; yoksa hakemle karşılaştırılamaz.
+        claims = [*b.get("celisen_iddialar", []), *b.get("desteksiz_iddialar", [])]
+        for quote in claims:
+            assert contains_quote(v["cevap"], quote), quote
+        if claims:
+            assert b["celiski"] is True, v["id"]
         P.render("hakem.md", **{**hakem_vars(case, v["supheli"], v["acik_katman"], v["cevap"]),
                                 "player_message": v["oyuncu"]})
 

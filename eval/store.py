@@ -13,18 +13,26 @@ Mock ve canlı önbellek ayrı klasörlerdedir; mock sonuçlar eval/results/'a h
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from game.llm import IST, QuotaExceededError, limits_for
+from game.llm import IST, QuotaExceededError, ServiceBusyError, limits_for
 
 EVAL_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = EVAL_DIR / "results"
 KEY_FIELDS = ("suite", "case_id", "variant", "model", "prompt_hash")
 APPROVAL_LIMIT = 20        # CLAUDE.md kural 7: bundan fazla canlı çağrı onay ister
 MAX_CONSECUTIVE_FAILURES = 5
+# Gemma'nın 503'ünde deneme sınırı yok, SÜRE sınırı var (--sure, saat): servis geceleyin açılıp
+# kapanıyor; sabit deneme sayısı yoğun saatte tükenir, boş saatte denemeye hak kalmazdı.
+DEFAULT_HOURS = 8.0
+# Üst üste bu kadar 503 gelince servis kapalı sayılır ve ilk başarıya dek dakikada bir denenir.
+# Yoksa bekleyen yüzlerce vaka, kapalı servise dakikada 30 istek atıp günlük kotayı bitirirdi.
+BUSY_STREAK_SLOW = 20
+BUSY_SLOW_WAIT_S = 60.0
 
 
 def cache_dir(mode: str, base: Path | None = None) -> Path:
@@ -104,26 +112,71 @@ def approval_missing(total: int, mode: str, approved: bool) -> bool:
     return False
 
 
-def run_jobs(jobs: list[Any], do: Callable[[Any], None], name: Callable[[Any], str]) -> list[tuple[str, str]]:
-    """İşleri sırayla yapar, hataları toplar. İki durumda erken durur: günlük kota
-    dolduysa ve üst üste çok hata geldiyse (servis çökmüştür; denemeye devam etmek
-    kalan kotayı boşa yakar). Yarım kalan koşu aynı komutla sürer."""
+def run_jobs(jobs: list[Any], do: Callable[[Any], None], name: Callable[[Any], str],
+             give_up: Callable[[Any, Exception], None] | None = None, priority: Callable[[Any], int] = lambda job: 0,
+             hours: float | None = None, sleep: Callable[[float], None] = time.sleep,
+             clock: Callable[[], float] = time.monotonic) -> list[tuple[str, str]]:
+    """İşleri sırayla yapar, hataları toplar. Üç durumda durur: günlük kota doldu, süre (hours)
+    doldu, üst üste çok hata geldi (denemeye devam etmek kalan kotayı boşa yakar). Yarım kalan
+    koşu aynı komutla eksiklerden sürer.
+
+    Sıra: önce küçük `priority`, aynı öncelikte verilen sıra. ServiceBusyError (Gemma, 503) hata
+    sayılmaz: iş, KENDİ öncelik grubunun sonuna gider ve en erken `retry_after_s` sonra denenir.
+    O arada hazır olan sıradaki iş yapılır; grupta hazır iş yoksa bir sonraki gruba geçilir, yani
+    boş beklenmez ama önemli iş hazır olunca hep öne geçer. Süre dolduğunda 503'te kalanlar
+    give_up(iş, hata) ile kayıp olarak kaydedilir."""
     failures: list[tuple[str, str]] = []
-    streak = 0
-    for i, job in enumerate(jobs, 1):
+    # (öncelik, sıra no, en erken deneme anı, iş)
+    waiting: list[tuple[int, int, float, Any]] = [(priority(j), i, 0.0, j) for i, j in enumerate(jobs)]
+    busy: dict[int, Exception] = {}                       # id(iş) → son 503
+    seq, streak, busy_streak, done = len(jobs), 0, 0, 0
+    end = None if hours is None else clock() + hours * 3600
+    while waiting:
+        now = clock()
+        ready = [w for w in waiting if w[2] <= now]
+        pick = min(ready or waiting, key=(lambda w: w[:2]) if ready else (lambda w: w[2]))
+        wait = max(0.0, pick[2] - now)
+        if busy_streak >= BUSY_STREAK_SLOW:
+            wait = max(wait, BUSY_SLOW_WAIT_S)
+        if end is not None and now + wait >= end:
+            print(f"Süre doldu ({hours:g} saat): {done} iş bitti, {len(waiting)} iş kaldı. "
+                  "Aynı komut eksiklerden sürer.", flush=True)
+            break
+        if wait > 0:
+            sleep(wait)
+        waiting.remove(pick)
+        job = pick[3]
+        label = f"[{done + 1}/{len(jobs)}] {name(job)}"
         try:
             do(job)
-            streak = 0
-            print(f"[{i}/{len(jobs)}] {name(job)}: tamam", flush=True)
+            streak = busy_streak = 0
+            busy.pop(id(job), None)
+            print(f"{label}: tamam", flush=True)
         except QuotaExceededError as exc:
             failures.append((name(job), str(exc)))
-            print(f"[{i}/{len(jobs)}] {name(job)}: günlük kota doldu, koşu durdu.", flush=True)
+            print(f"{label}: günlük kota doldu, koşu durdu. Kota yenilenince "
+                  "(İstanbul 11:00) aynı komut kaldığı yerden sürer.", flush=True)
             break
+        except ServiceBusyError as exc:
+            busy[id(job)] = exc
+            busy_streak += 1
+            if busy_streak == BUSY_STREAK_SLOW:
+                print(f"Üst üste {busy_streak} kez 503: ilk başarıya dek {BUSY_SLOW_WAIT_S:.0f} sn'de bir denenecek.", flush=True)
+            waiting.append((pick[0], seq, clock() + exc.retry_after_s, job))
+            seq += 1
+            continue
         except Exception as exc:  # noqa: BLE001: tek vakanın hatası koşuyu düşürmesin
             streak += 1
+            busy.pop(id(job), None)
             failures.append((name(job), f"{type(exc).__name__}: {exc}"[:300]))
-            print(f"[{i}/{len(jobs)}] {name(job)}: EKSİK ({type(exc).__name__}: {str(exc)[:140]})", flush=True)
+            print(f"{label}: EKSİK ({type(exc).__name__}: {str(exc)[:140]})", flush=True)
             if streak >= MAX_CONSECUTIVE_FAILURES:
                 print(f"Üst üste {streak} hata: koşu durdu. Aynı komut kaldığı yerden sürer.", flush=True)
                 break
+        done += 1
+    for _, _, _, job in waiting:
+        if exc := busy.get(id(job)):
+            failures.append((name(job), str(exc)))
+            if give_up:
+                give_up(job, exc)
     return failures

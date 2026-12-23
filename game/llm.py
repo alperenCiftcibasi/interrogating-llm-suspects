@@ -71,6 +71,14 @@ class QuotaExceededError(LLMError):
     """Günlük kota doldu. Yeniden denemek anlamsız: çağıran kod durmalı."""
 
 
+class ServiceBusyError(LLMError):
+    """503 ve bu model yerinde beklemiyor (bkz. defers_503): koşucu vakayı sıranın sonuna atar."""
+
+    def __init__(self, message: str, retry_after_s: float):
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
+
+
 class StructuredOutputError(LLMError):
     """Model, düzeltme denemesinden sonra da şemaya uyan çıktı vermedi.
 
@@ -133,7 +141,6 @@ ROLE_MODEL_ENV: dict[str, str] = {
     "reasoning_judge": "FAST_MODEL",
     "reasoning_judge_fallback": "NPC_MODEL",
     "compare": "COMPARE_MODEL",
-    "fallback": "FALLBACK_MODEL",
     "embed": "EMBED_MODEL",
     "smoke": "NPC_MODEL",   # duman testi
     "probe": "NPC_MODEL",   # özellik testi; model her zaman açıkça verilir
@@ -146,12 +153,10 @@ DEFAULT_MODELS: dict[str, str] = {
     "FAST_MODEL": "gemini-3.1-flash-lite",
     # Aşama 1.1: 31B 18.12.2026'da sürekli 503/504 verdi, 26B çalıştı. Hakem
     # 26B oldu; 31B yedek. Aşama 6'da insan etiketli 20 vakada karşılaştırılacak.
-    "EVAL_JUDGE_MODEL": "gemma-4-26b-a4b-it",
+    # 31B: 23 Aralık denemesinde isteklerin 17/24'ü 503 döndü, 26B'de 26/31. Yedeği yoktur: başka modele
+    # geçmek aynı tabloda iki farklı ölçü aleti kullanmak olurdu.
+    "EVAL_JUDGE_MODEL": "gemma-4-31b-it",
     "COMPARE_MODEL": "gemini-3.8-flash",
-    # FALLBACK_MODEL kod tarafından OTOMATİK kullanılmaz: bir çağrı başarısız
-    # olunca başka modele geçmek, eval'de hangi cevabın hangi modelden geldiğini
-    # bulandırır. Yedeğe geçiş yalnız elle, .env'deki rol değişkeniyle yapılır.
-    "FALLBACK_MODEL": "gemma-4-31b-it",
     "EMBED_MODEL": "gemini-embedding-2",
 }
 
@@ -186,7 +191,8 @@ GAME_ROLES = frozenset({"npc", "assistant", "intent", "guard", "smoke",
                         "reasoning_judge", "reasoning_judge_fallback"})
 EVAL_ROLES = frozenset({"eval_judge", "compare", "probe"})
 DEADLINE_ENV = {"game": "CALL_DEADLINE_GAME_S", "eval": "CALL_DEADLINE_EVAL_S"}
-DEFAULT_DEADLINES = {"game": 30.0, "eval": 90.0}
+# Eval: 503'te 15 + 30 + 60 sn beklenir (bkz. backoff_delay); dört deneme sığsın diye 240.
+DEFAULT_DEADLINES = {"game": 30.0, "eval": 240.0}
 
 
 def role_class(role: str) -> Literal["game", "eval"]:
@@ -197,17 +203,29 @@ def role_class(role: str) -> Literal["game", "eval"]:
 # Deneme başına sınır (yalnız oyun). 22.12.2026'da bir hakem isteği ~12 sn asılı kalıp
 # 503 verdi (docs/gecikme_analizi.md); toplam sınır (30 sn) tek bir asılı isteği kesmiyordu.
 # API 10 sn'den kısa sunucu süresini REDDEDER ("Minimum allowed deadline is 10s", 8 sn ile
-# canlı denendi), o yüzden 10'un altına inilmez. Eval'de deneme sınırı yok: Gemma'nın
-# yavaş ama başarılı cevabı kesilirse vaka boşuna eksik kalır.
+# canlı denendi), o yüzden 10'un altına inilmez. Eval'de sınır geniştir (90 sn): Gemma'nın
+# yavaş ama başarılı cevabı kesilmesin, asılı bir istek de bütün süreyi yemesin.
 API_MIN_TIMEOUT_S = 10.0
+EVAL_ATTEMPT_TIMEOUT_S = 90.0
 ATTEMPT_TIMEOUT_ENV = "CALL_ATTEMPT_TIMEOUT_GAME_S"
 # Oyunda ilk 503'ten sonraki bekleyiş. Yalnız 503: 429'da erken denemek sınırı yeniden aşar.
 FAST_FIRST_RETRY_S = 0.5
+# Eval'de (oyuncu beklemiyor) 503 bekleyişi 15 sn'den başlar: 15, 30, 60. Pilotta 2 sn'lik ilk
+# bekleyişle 58 isteğin 29'u 503 aldı; sık denemek yalnız istek sayacını şişiriyordu.
+EVAL_503_BASE_S = 15.0
+# Gemma ayrı: hakem denemesinde 15 → 60 sn beklemek işe yaramadı (20 işin 8'i 4 denemede de 503).
+# Bir istek dolu bulunca o vakada beklenmez; vaka sıranın sonuna gider, en erken 8 sn sonra denenir.
+# Deneme sayısını değil koşunun toplam süresini sınırlarız (eval/store.py, --sure).
+GEMMA_503_WAIT_S = 8.0
 
 
-def attempt_timeout_for(cls: Literal["game", "eval"]) -> float | None:
+def defers_503(model: str) -> bool:
+    return model.startswith("gemma")
+
+
+def attempt_timeout_for(cls: Literal["game", "eval"]) -> float:
     if cls == "eval":
-        return None
+        return EVAL_ATTEMPT_TIMEOUT_S
     raw = _env(ATTEMPT_TIMEOUT_ENV)
     try:
         value = float(raw) if raw else API_MIN_TIMEOUT_S
@@ -251,8 +269,13 @@ MAX_OUTPUT_ENV: dict[str, str] = {
 DEFAULT_MAX_OUTPUT: dict[str, int] = {
     "MAX_OUTPUT_INTENT": 512, "MAX_OUTPUT_NPC": 1024,
     "MAX_OUTPUT_GUARD": 1024, "MAX_OUTPUT_GRADER": 1024,
-    "MAX_OUTPUT_EVAL_JUDGE": 1024,
+    "MAX_OUTPUT_EVAL_JUDGE": 2048,
 }
+# Çıktısı kesilince DÜZELTTİRİLMEYEN, baştan sorulan roller. Pilotta kesilen hakem çıktısı
+# modele geri verilip düzelttirildi; gelen karar şemaya uyuyordu ama gerekçesi yarımdı ve karar
+# yanlıştı. Yarım bir muhakemeyi tamamlatmak, yeni bir muhakeme değildir. Oyun rollerinde
+# (v6 koruması dahil) davranış değişmedi: ölçülen sistem aynı kalsın.
+RESTART_ON_TRUNCATION = frozenset({"eval_judge"})
 
 
 # Embedding boyutu. gemini-embedding-2 varsayılanı 3072; belge 768'i öneriyor ve
@@ -308,6 +331,8 @@ BUILTIN_LIMITS: dict[str, ModelLimits] = {
     "gemma-4-26b-a4b-it": ModelLimits(30, 16_000, 14_400),
     "gemini-embedding-2": ModelLimits(100, 30_000, 1_000),
 }
+
+
 # Tabloda olmayan bir model için en temkinli değerler (Flash: günde 20).
 # İyimser bir varsayılan, bilinmeyen modelde kotayı fark etmeden bitirebilirdi.
 CONSERVATIVE_LIMITS = ModelLimits(5, 250_000, 20)
@@ -403,6 +428,11 @@ class RateLimiter:
     2–3K token'lık promptlarla dakikada ~5 çağrı demektir; RPM (30) burada
     asıl sınır değildir, TPM'dir.
 
+    503 dönen istek: sunucu promptu işlemedi, o yüzden token'ı dakikalık bütçeden düşülmez
+    (istek sayısı düşülür). Bu bir VARSAYIMDIR; Google belgelemiyor. Gemma'da isteklerin çoğu 503
+    döndüğü için eski davranış bütçenin yarıdan fazlasını hiç işlenmemiş promptlara harcıyordu.
+    Varsayım yanlışsa 429 gelir: model eski davranışa döner, penceredeki iadeler de geri alınır.
+
     Not: Sayaç süreç içidir. Oyun ve eval aynı anda aynı modeli kullanırsa
     birbirini görmez; 429 gelirse backoff devreye girer.
     """
@@ -415,6 +445,7 @@ class RateLimiter:
         self._sleep = sleep
         self._lock = threading.Lock()
         self._events: dict[str, deque[list[float]]] = {}
+        self._strict: set[str] = set()  # 429 görülen modeller: 503'ün token'ı yine sayılır
 
     def acquire(self, model: str, limits: ModelLimits, est_tokens: int,
                 max_wait: float | None = None) -> list[float]:
@@ -456,6 +487,24 @@ class RateLimiter:
                 max_wait -= wait
             log.info("%s: dakikalık sınır, %.1f sn bekleniyor", model, wait)
             self._sleep(wait + 0.05)
+
+    def refund_503(self, model: str, event: list[float]) -> None:
+        """503 dönen isteğin token'ını geri verir; 429 görülmüş modelde vermez."""
+        with self._lock:
+            if model not in self._strict:
+                event.append(event[1])   # iade edilen miktar: varsayım bozulursa geri yazılır
+                event[1] = 0.0
+
+    def on_429(self, model: str) -> bool:
+        """Dakikalık sınır aşıldı: iadeler kapanır. İlk seferinde True (loglamak için)."""
+        with self._lock:
+            if model in self._strict:
+                return False
+            self._strict.add(model)
+            for ev in self._events.get(model, ()):
+                if len(ev) > 2:
+                    ev[1] = ev.pop()
+            return True
 
     def settle(self, event: list[float], actual_tokens: int) -> None:
         """Tahmini token sayısını gerçek sayıyla değiştirir."""
@@ -552,6 +601,28 @@ class DailyQuota:
             "counts": {m: {"used": n, "rpd": limits_for(m).rpd}
                        for m, n in sorted(data["counts"].items())},
         }
+
+
+def request_totals(calls_path: Path, since: datetime | None = None,
+                   until: datetime | None = None) -> dict[str, dict[str, int]]:
+    """Çağrı kaydından model başına giden ve başarılı HTTP isteği (varsayılan: bu kota günü).
+    Günlük sayaç ikisini ayırmaz; Google'ın 503'leri sayıp saymadığı bilinmediği için ayrı gösterilir."""
+    since = since or quota_window_start()
+    out: dict[str, dict[str, int]] = {}
+    if not calls_path.exists():
+        return out
+    for line in calls_path.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        ts = datetime.fromisoformat(r["ts"])
+        if r.get("mode") != "live" or ts < since or (until and ts > until):
+            continue
+        # Embedding kayıtlarında attempt_log yok: deneme sayısı ve sonuçtan hesaplanır.
+        tries = r.get("attempt_log") or [{"ok": r["status"] == "ok" and i == r["attempts"]}
+                                         for i in range(1, r.get("attempts", 0) + 1)]
+        c = out.setdefault(r["model"], {"giden": 0, "basarili": 0})
+        c["giden"] += len(tries)
+        c["basarili"] += sum(bool(t["ok"]) for t in tries)
+    return out
 
 
 # =====================================================================
@@ -882,13 +953,17 @@ def _is_retryable(exc: Exception) -> bool:
 
 
 def backoff_delay(attempt: int, exc: Exception | None = None,
-                  base: float = 2.0, cap: float = 60.0, fast_first: bool = False) -> float:
+                  base: float = 2.0, cap: float = 60.0, fast_first: bool = False,
+                  patient: bool = False) -> float:
     """Üstel geri çekilme: 2, 4, 8, ... sn (+%0–25 rastgele sapma), en fazla 60 sn.
 
     Sapma (jitter) neden? Aynı anda 429 alan istekler aynı anda tekrar
     denemesin. Google yanıtında retryDelay verdiyse ondan kısa beklenmez.
     fast_first (oyun rolleri): ilk 503'ten sonra 0,5 sn. Sonraki denemeler aynı üstel seri.
+    patient (eval): 503'te 15, 30, 60 sn. 429 ve ötekiler olağan seriyi izler.
     """
+    if patient and getattr(exc, "code", None) == 503:
+        base = EVAL_503_BASE_S
     delay = min(cap, base * (2 ** (attempt - 1)))
     if fast_first and attempt == 1 and getattr(exc, "code", None) == 503:
         delay = FAST_FIRST_RETRY_S
@@ -909,7 +984,7 @@ class LLMClient:
                  clock: Callable[[], float] = time.monotonic,
                  batch: bool = False):
         """batch=True: eval koşucusu. Model ve prompt aynı kalır, yalnız BEKLEME politikası
-        değişir: her rol eval süre sınırını alır, deneme sınırı ve hızlı ilk deneme yoktur
+        değişir: her rol eval süre sınırını ve uzun 503 bekleyişini alır, hızlı ilk deneme yoktur
         (oyuncu beklemiyor; sabırlı olmak vakanın eksik kalmasından iyidir)."""
         self.batch = batch
         self.mode = (mode or _env("LLM_MODE") or "mock").lower()
@@ -930,6 +1005,19 @@ class LLMClient:
         if self._backend is None:
             self._backend = _LiveBackend() if self.mode == "live" else _MockBackend()
         return self._backend
+
+    def _settle_failed(self, model: str, event: list[float], est: int, exc: Exception) -> str | None:
+        """Başarısız isteğin token hesabı. Döndürdüğü not çağrı kaydına (attempt_log) girer."""
+        code = getattr(exc, "code", None)
+        if code == 503:
+            self.limiter.refund_503(model, event)
+            return None
+        self.limiter.settle(event, est)
+        if code == 429 and self.limiter.on_429(model):
+            note = "429 geldi: 503 dönen isteklerin token'ı bu koşuda yeniden sayılıyor"
+            log.warning("%s: %s", model, note)
+            return note
+        return None
 
     def _cls(self, role: str) -> Literal["game", "eval"]:
         return "eval" if self.batch else role_class(role)
@@ -1009,7 +1097,7 @@ class LLMClient:
                  max_output_tokens: int | None = None, thinking_level: str | None = None,
                  prompt_id: str | None = None,
                  capabilities_override: ModelCapabilities | None = None,
-                 deadline_s: float | None = None,
+                 deadline_s: float | None = None, tag: str | None = None,
                  _deadline_at: float | None = None) -> LLMResult:
         """Tek bir LLM çağrısı. schema verilirse sonuç `parsed`/`parse_error` taşır.
 
@@ -1017,6 +1105,7 @@ class LLMClient:
         "default" → thinking_config hiç gönderilmez (modelin kendi varsayılanı).
         deadline_s: toplam süre sınırı; None → rol sınıfına göre .env
         (CALL_DEADLINE_GAME_S / CALL_DEADLINE_EVAL_S). Aşılırsa CallDeadlineError.
+        tag: yalnız loga yazılır (eval'de vaka adı); hangi çağrı hangi vakanındı sorusu için.
         """
         t_start = time.perf_counter()
         wait_cls = self._cls(role)
@@ -1049,7 +1138,7 @@ class LLMClient:
             "schema": schema.__name__ if schema else None,
             "tools": [d.name for t in tools or [] for d in t.function_declarations or []] or None,
             "thinking_level": level, "temperature": temperature, "fallbacks": fallbacks,
-            "deadline_s": budget, "tool_mode": tool_mode,
+            "deadline_s": budget, "tool_mode": tool_mode, "tag": tag,
         }
         # Aynı liste nesnesi her log satırına girer: çağrı nasıl biterse bitsin
         # (ok, hata, süre sınırı) o ana kadarki bütün denemeler kayıtta olur.
@@ -1084,7 +1173,7 @@ class LLMClient:
             # Böylece asılı kalan tek bir istek bütün bütçeyi yiyemez. (SDK'nın iç
             # retry'ı burada da kapalı.)
             remaining = max(1.0, _deadline_at - self._clock())
-            http_s = min(remaining, attempt_cap) if attempt_cap else remaining
+            http_s = min(remaining, attempt_cap)
             # SDK bu süreyi X-Server-Timeout başlığıyla sunucuya da yollar ve API 10 sn'den
             # kısasını 400 ile reddeder. Kısa kalan sürede başlığı elle 10 yapıyoruz:
             # isteği bizim tarafımızda http_s keser, sunucu ise reddetmez.
@@ -1102,8 +1191,8 @@ class LLMClient:
                 entry.update(ok=False, ms=int((self._clock() - c0) * 1000), code=getattr(exc, "code", None),
                              error=f"{type(exc).__name__}: {str(exc)[:160]}")
                 tries.append(entry)
-                if event is not None:
-                    self.limiter.settle(event, est)
+                if event is not None and (note := self._settle_failed(model, event, est, exc)):
+                    entry["limiter"] = note
                 if _is_daily_quota_error(exc):
                     self.quota.mark_exhausted(model, limits.rpd)
                     self._write_log({**record, "status": "quota", "attempts": attempt,
@@ -1111,9 +1200,13 @@ class LLMClient:
                     raise QuotaExceededError(
                         f"Google {model} için günlük kotanın bittiğini bildirdi. "
                         f"Yenilenme: İstanbul {self.quota.next_reset():%d.%m %H:%M}.") from exc
+                if wait_cls == "eval" and defers_503(model) and getattr(exc, "code", None) == 503:
+                    self._write_log({**record, "status": "busy", "attempts": attempt,
+                                     "total_ms": int((time.perf_counter() - t_start) * 1000), "error": str(exc)[:200]})
+                    raise ServiceBusyError(f"{model} dolu (503)", GEMMA_503_WAIT_S) from exc
                 if _is_retryable(exc) and attempt < self.max_attempts:
                     last_error = f"{type(exc).__name__}: {str(exc)[:120]}"
-                    delay = backoff_delay(attempt, exc, fast_first=wait_cls == "game")
+                    delay = backoff_delay(attempt, exc, fast_first=wait_cls == "game", patient=wait_cls == "eval")
                     # Bekleme sonrası süre kalmayacaksa beklemenin anlamı yok:
                     # hemen, anlaşılır bir hatayla dur.
                     if self._clock() + delay >= _deadline_at:
@@ -1162,7 +1255,9 @@ class LLMClient:
                          "thoughts_tokens": raw.usage.thoughts_tokens, "total_tokens": raw.usage.total_tokens,
                          "function_calls": [fc.name for fc in raw.function_calls] or None,
                          "max_output_tokens": max_output_tokens, "finish_reason": raw.finish_reason,
-                         "error": result.parse_error})
+                         "error": result.parse_error,
+                         # Geçersiz çıktının sonu: pilotta kesilmenin nedeni bu kayıt olmadığı için bulunamadı.
+                         **({"raw_tail": raw.text[-600:]} if result.parse_error else {})})
         return result
 
     def generate_structured(self, *, schema: type[T], role: str, contents: Contents,
@@ -1172,6 +1267,9 @@ class LLMClient:
         Geçersiz çıktıda modelin kendi yanıtı ve doğrulama hatası konuşmaya
         eklenip BİR KEZ yeniden istenir (kural 5). Sınırsız döngü yok:
         `retries_on_invalid` ile sınırlı.
+
+        RESTART_ON_TRUNCATION rollerinde token sınırında KESİLEN çıktı düzelttirilmez, aynı
+        soru baştan sorulur (fallbacks: "restart"). Biçimi bozuk ama tam çıktı yine düzelttirilir.
         """
         convo = _normalize_contents(contents)
         # Süre sınırı düzeltme denemesini de KAPSAR: oyuncu iki çağrının
@@ -1184,6 +1282,11 @@ class LLMClient:
         tries = 0
         while result.parsed is None and tries < retries_on_invalid:
             tries += 1
+            if result.finish_reason == "MAX_TOKENS" and role in RESTART_ON_TRUNCATION:
+                retry = self.generate(role=role, contents=contents, schema=schema, **kwargs)
+                retry.fallbacks = retry.fallbacks + ["restart"]
+                result = retry
+                continue
             convo = convo + [model_turn(result.text or "(boş yanıt)"),
                              user_turn(render_prompt("altyapi/json_duzeltme.md", error=result.parse_error))]
             retry = self.generate(role=role, contents=convo, schema=schema, **kwargs)
@@ -1220,13 +1323,13 @@ class LLMClient:
                 break
             except Exception as exc:  # noqa: BLE001
                 if event is not None:
-                    self.limiter.settle(event, est)
+                    self._settle_failed(model, event, est, exc)
                 if _is_daily_quota_error(exc):
                     self.quota.mark_exhausted(model, limits.rpd)
                     self._write_log({**record, "status": "quota", "attempts": attempt, "error": str(exc)[:500]})
                     raise QuotaExceededError(f"Google {model} için günlük kotanın bittiğini bildirdi.") from exc
                 if _is_retryable(exc) and attempt < self.max_attempts:
-                    self._sleep(backoff_delay(attempt, exc, fast_first=not self.batch))
+                    self._sleep(backoff_delay(attempt, exc, fast_first=not self.batch, patient=self.batch))
                     continue
                 self._write_log({**record, "status": "error", "attempts": attempt,
                                  "error": f"{type(exc).__name__}: {str(exc)[:500]}"})
@@ -1373,6 +1476,9 @@ def main(argv: list[str] | None = None) -> int:
 def _run_cli(llm: LLMClient, args: argparse.Namespace) -> int:
     if args.quota:
         print(json.dumps(llm.quota.status(), ensure_ascii=False, indent=2))
+        print("Çağrı kaydına göre bu kota gününde (giden / başarılı istek):")
+        for m, c in sorted(request_totals(llm.calls_path).items()):
+            print(f"  {m}: {c['giden']} / {c['basarili']}")
         return 0
 
     if args.list_models:

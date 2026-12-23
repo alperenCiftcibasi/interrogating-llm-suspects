@@ -1,0 +1,22 @@
+id: eval.ornek_kelimeleri
+version: 1
+description: >
+  ornek_bulasmasi metriğinin kelime listesi. Few-shot örnek cevaplarında (prompts/fewshot/npc_ornekler.yaml)
+  olup vakada olmayan her kelime ya bir AYIRT EDİCİ köke uyar ya da YAYGIN listesindedir; sınıflandırılmamış
+  kelime kalırsa tests/test_text_metrics.py hata verir (örnekler değişirse liste unutulmasın).
+  Ölçüt: kelime Sabri Efendi'nin mesleğine, semtine ya da ağzına özgü mü (ayırt edici), yoksa her
+  konuşmada geçebilir mi (yaygın)? Neden elle? "ne", "bile", "herkes" gibi kelimeler pilotta neredeyse her
+  cevapta çıktı; bunları saymak metriği anlamsızlaştırırdı.
+  Kökler önek olarak aranır: "lakırdı" → "lakırdıları". Vakada ya da komiserin mesajında aynı köklü
+  kelime varsa kök o cevap için sayılmaz.
+changelog:
+  - "v1 (22.12.2026): ilk liste. Pilot cevapları görüldükten sonra, tam koşudan önce yazıldı."
+
+ayirt_edici_kokler:
+  [bandıralı, devlet, ecnebi, fotoğrafhane, gümrük, haşa, idarede, imzamı, kalliope, karaköy, kasımpaşa,
+   lakırdı, memuruyum, nöbet, rıhtım, sandıklar, sistem, talimat, tramvay, usulünce, yanaştı, yunan]
+
+yaygin:
+  [ancak, anlamam, baktım, bende, bile, bileti, biner, binlerce, bunun, dokuz, ediyordu, evimdeydim, geç, gidin,
+   gittim, göndereyim, günde, herkes, konuşulur, lazımsa, ne, nereden, neresi, onunla, otuz, sabah,
+   soracaksanız, sorun, suç, söylüyorsa, uğramadım, yalanla, yanılmıştır, yıllık, çağırdılar, çıkardınız]

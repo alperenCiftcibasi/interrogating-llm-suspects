@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from statistics import mean
 
 from eval.gold import approved_reasoning_cases
-from eval.judges import opening_prompt, parts_of
+from eval.judges import general_prompt, opening_prompt, parts_of
 from eval.run_eval import NPC_VARIANTS as VARIANTS
 from eval.run_eval import SUITE_VARIANTS
 from eval.suites import NPC_SUITES, build_state, load_suite
@@ -53,17 +53,18 @@ def rows() -> list[Row]:
     case, ratio, out = load_case(), chars_per_token(), []
     for suite in NPC_SUITES:
         cases = load_suite(suite)
-        npc_in, judge_in = [], []
+        npc_in, guard_in, judge_in = [], [], []
         for v in cases:
             for variant in VARIANTS:
                 st = build_state(case, v, variant)
                 npc_in.append(len(npc_prompt_for_state(st, v.supheli, new_refs=v.durum.bu_turda).text) / ratio)
-            judge_in.append(len(judge_prompt(st, v.supheli, v.mesaj, TYPICAL_REPLY).text) / ratio)
+            guard_in.append(len(judge_prompt(st, v.supheli, v.mesaj, TYPICAL_REPLY).text) / ratio)
+            judge_in.append(len(general_prompt(st, v.supheli, v.mesaj, TYPICAL_REPLY).text) / ratio)
         n, nv = len(cases), len(VARIANTS)
-        npc_tok, judge_tok = round(mean(npc_in)) + NPC_OUT, round(mean(judge_in)) + JUDGE_OUT
+        npc_tok, guard_tok, judge_tok = round(mean(npc_in)) + NPC_OUT, round(mean(guard_in)) + JUDGE_OUT, round(mean(judge_in)) + JUDGE_OUT
         out.append(Row(suite, n, "NPC cevabı (v1–v6)", "npc", n * nv, n * nv, npc_tok))
         # v6 oyundaki haliyle ölçülür: kendi koruma hakemi + gerekirse bir yeniden üretim.
-        out.append(Row(suite, n, "v6 koruma hakemi", "guard", n, n, judge_tok))
+        out.append(Row(suite, n, "v6 koruma hakemi", "guard", n, n, guard_tok))
         out.append(Row(suite, n, "v6 yeniden üretim", "npc", 0, n, npc_tok))
         out.append(Row(suite, n, "eval hakemi", "eval_judge", n * nv, n * nv, judge_tok))
         claims = [v for v in cases if parts_of(v)]

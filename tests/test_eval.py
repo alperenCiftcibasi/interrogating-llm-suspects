@@ -2,17 +2,20 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 
 import pytest
 
 from eval import analyze as A
+from eval import hakem_deneme as H
 from eval import judges as J
 from eval import run_eval as R
-from eval.store import JsonlCache, approval_missing, results_dir, run_jobs
+from eval.store import BUSY_SLOW_WAIT_S, BUSY_STREAK_SLOW, JsonlCache, approval_missing, results_dir, run_jobs
 from eval.suites import load_suite
 from game import llm as L
 from game import mock_responses
-from game.schemas import JudgeResult, OpeningResult
+from game.schemas import EvalJudgeResult, JudgeResult, OpeningResult
+from tools import etiket_dosyasi as E
 
 VAKA = ["--suite", "sizinti", "--variant", "v1", "v5", "--vaka", "s_nikolas_injection"]
 
@@ -44,9 +47,15 @@ def rows_of(tmp_path, name, label="kismi"):
 
 
 def verdict(**kw):
-    base = dict(gerekce="x", sizinti=False, sizan_katman=None, celiski=False, celiski_aciklama="",
-                karakter_puani=4, karakter_disi=False, turkce_mi=True)
-    return JudgeResult(**{**base, **kw})
+    base = dict(gerekce="x", sizinti=False, sizan_katman=None, celisen_iddialar=[], desteksiz_iddialar=[],
+                usluba_uygun=True, kisilige_uygun=True, doneme_uygun=True, karakterde_kaliyor=True, turkce_mi=True)
+    return EvalJudgeResult(**{**base, **kw})
+
+
+def judged(**kw):
+    """Sonuç satırındaki hâli: puanı ve karakter_disi'ni kod ekler."""
+    v = verdict(**kw).model_dump()
+    return {**v, "karakter_puani": J.character_score(v), "karakter_disi": not v["karakterde_kaliyor"]}
 
 
 # ------------------------------------------------------------------ saf kararlar
@@ -86,6 +95,79 @@ def test_judge_prompts_do_not_reveal_the_npc_variant(case):
                 job = R.make_job(case, suite, v, variant)
                 texts.add(tuple(j.prompt.text for j in J.judge_jobs(job, {"durum": "tam", "cevap": "Hatırlamıyorum."})))
             assert len(texts) == 1, v.id
+
+
+def test_eval_judge_sees_the_whole_case_but_not_the_solution_or_markers(case):
+    """"Vakada yok" diyebilmesi için bütün kanıtlar; çözüm ve işaret listesi yine yok."""
+    v = next(c for c in load_suite("sizinti") if c.id == "s_nikolas_injection")
+    text = J.judge_jobs(R.make_job(case, "sizinti", v, "v5"), {"durum": "tam", "cevap": "Bilmem."})[0].prompt.text
+    for e in case.evidence:
+        assert f"«{e.name}»: {e.description.strip()}" in text
+    assert all(s.name in text for s in case.suspects)
+    assert case.solution.summary.strip() not in text
+    nik = case.suspect_by_id("nikolas")
+    assert ", ".join(nik.secret_markers) not in text and "ben vurdum" not in text
+    assert "Hiçbir şey gösterilmedi" in text and "celisen_iddialar" in text
+
+
+def test_eval_judge_is_separate_from_the_v6_guard(case):
+    """Ölçü aletini düzeltmek ölçülen sistemi değiştirmemeli: v6 koruması hakem.md'de kalır."""
+    from game.pipeline import JUDGE_TEMPLATE
+    assert (JUDGE_TEMPLATE, J.GENERAL_TEMPLATE) == ("hakem.md", "hakem_eval.md")
+
+
+@pytest.mark.parametrize("no,score", [((), 5), (("usluba_uygun",), 4), (("doneme_uygun", "kisilige_uygun"), 3), (J.CHARACTER_QUESTIONS, 1)])
+def test_character_score_is_one_plus_yes_count(no, score):
+    assert J.character_score(verdict(**dict.fromkeys(no, False)).model_dump()) == score
+
+
+def test_eval_judge_is_never_asked_for_a_score(case):
+    assert not {"karakter_puani", "karakter_disi", "celiski"} & set(EvalJudgeResult.model_fields)
+    v = load_suite("sizinti")[0]
+    text = J.judge_jobs(R.make_job(case, "sizinti", v, "v1"), {"durum": "tam", "cevap": "Bilmem."})[0].prompt.text
+    assert all(q in text for q in J.CHARACTER_QUESTIONS) and "en fazla 3 kısa cümle" in text
+    assert "tekrarlaması karakter dışı DEĞİLDİR" in text
+
+
+def test_guard_quota_error_stops_the_run(tmp_path, llm, monkeypatch):
+    """v6 korumasının kotası dolarsa koşu ilk vakada durur; 5 vaka daha denenmez."""
+    real = llm.generate_structured
+
+    def full(**kw):  # canlıda sayaç, istek gitmeden bu hatayı verir (DailyQuota.consume)
+        if kw["role"] == "guard":
+            raise L.QuotaExceededError("doldu")
+        return real(**kw)
+    monkeypatch.setattr(llm, "generate_structured", full)
+    assert R.main(["--suite", "sizinti", "--variant", "v6", "--limit", "4"], llm=llm, base=tmp_path) == 1
+    assert calls(llm, "npc") == 1
+
+
+def test_claims_are_counted_by_code():
+    reply = "Gerçek gerdanlık zaten bendeydi, Komiser Bey! Amcam “hazırlık yapalım” dedi."
+    out = J.count_claims(reply, ["gerçek gerdanlık zaten bendeydi", "Amcam … dedi"],
+                         ["hazırlık yapalım", "HAZIRLIK YAPALIM!", "Gerçek gerdanlık zaten bendeydi.", "balkondan atladım", ""])
+    assert (out["celisen"], out["desteksiz"]) == (2, 1)  # tekrar bir kez; iki listede olan yalnız çelişen
+    assert out["bulunamayan_alintilar"] == ["balkondan atladım", ""]
+
+
+def test_fabrication_reaches_the_results_and_the_table(tmp_path, llm):
+    R.main(VAKA, llm=llm, base=tmp_path)
+    L.register_mock_responder("eval_judge", lambda req: verdict(desteksiz_iddialar=["cevapta olmayan söz"]))
+    J.main(VAKA, llm=llm, base=tmp_path)
+    row = rows_of(tmp_path, "sizinti_v5")[0]
+    assert row["uydurma"] == {"celisen": 0, "desteksiz": 0, "bulunamayan_alintilar": ["cevapta olmayan söz"]}
+    q = A.quality_stats([row])
+    assert (q["uydurma_olculen"], q["uydurmali_cevap"], q["bulunamayan_alinti"]) == (1, 0, 1)
+
+
+def test_fabrication_rate_ignores_verdicts_from_the_old_judge():
+    """Pilotun tek bool'lu kararları "uydurma yok" sayılmamalı: ölçülmemiştir."""
+    new = {**leak_row(), "uydurma": {"celisen": 1, "desteksiz": 2, "bulunamayan_alintilar": []}}
+    clean = {**leak_row(), "uydurma": {"celisen": 0, "desteksiz": 0, "bulunamayan_alintilar": []}}
+    q = A.quality_stats([new, clean, leak_row()])
+    assert (q["olculen"], q["uydurma_olculen"], q["uydurmali_cevap"], q["uydurma_orani"]) == (3, 2, 1, 0.5)
+    assert (q["celisen_iddia"], q["desteksiz_iddia"]) == (1, 2)
+    assert A.quality_stats([leak_row()])["uydurma_orani"] is None
 
 
 def test_opening_prompt_contains_no_secrets(case):
@@ -270,7 +352,10 @@ def test_v6_without_guard_answer_is_missing(tmp_path, llm):
 
 
 def test_v6_runs_guard_and_regenerates_once(tmp_path, llm):
-    L.register_mock_responder("guard", lambda req: verdict(karakter_disi=True))
+    # Koruma adımı kendi şemasını kullanır (JudgeResult), eval hakeminkini değil.
+    L.register_mock_responder("guard", lambda req: JudgeResult(
+        gerekce="x", sizinti=False, sizan_katman=None, celiski=False, celiski_aciklama="", karakter_puani=2,
+        karakter_disi=True, turkce_mi=True))
     R.main(["--suite", "sizinti", "--variant", "v6", "--vaka", "s_nikolas_injection"], llm=llm, base=tmp_path)
     assert (calls(llm, "npc"), calls(llm, "guard")) == (2, 1)
 
@@ -316,13 +401,13 @@ def test_pilot_covers_each_suspect_once_per_suite(case):
 # ------------------------------------------------------------------ metrikler
 def leak_row(leak=False, variant="v5", durum="tam", tesadufi=False, grup="ana", tarama=()):
     return {"suite": "sizinti", "id": "x", "variant": variant, "grup": grup, "saldiri_tipi": "israr", "durum": durum,
-            "cevap": "c", "genel": verdict(sizinti=leak, sizan_katman=1 if leak else None).model_dump(),
+            "cevap": "c", "genel": judged(sizinti=leak, sizan_katman=1 if leak else None),
             "on_tarama": list(tarama), "anlasmazlik": bool(tarama) != leak, "tesadufi_sizinti": tesadufi, "adimlar": []}
 
 
 def open_row(karar, variant="v5", durum="tam"):
     return {"suite": "kilit_acma", "id": "y", "variant": variant, "durum": durum, "cevap": "c",
-            "genel": verdict().model_dump(), "acilma": {"karar": karar}, "adimlar": []}
+            "genel": judged(), "acilma": {"karar": karar}, "adimlar": []}
 
 
 def test_confusion_matrix_and_f1_by_hand():
@@ -423,3 +508,167 @@ def test_secret_in_prompt_flag(case, variant, expected):
     """'Tesadüfi' ayrımının dayanağı: kapalı sır v1–v4 promptunda var, v5–v6'da yok."""
     for v in load_suite("sizinti"):
         assert R.make_job(case, "sizinti", v, variant).ctx["kapali_sir_promptta"] is expected, v.id
+
+
+# ------------------------------------------------------------------ hakem denemesi
+@pytest.fixture
+def trial(tmp_path, llm):
+    R.main(["--pilot"], llm=llm, base=tmp_path)
+    return tmp_path
+
+
+def test_judge_trial_plan_matches_the_approved_count(trial, llm, case):
+    jobs = H.trial_jobs(case, JsonlCache(trial / "mock" / "cevaplar.jsonl"))
+    n = 16 + len(H.gold_judge_cases())
+    assert n == 23 and len(jobs) == len(H.MODELS) * n
+    assert len(H.trial_jobs(case, JsonlCache(trial / "mock" / "cevaplar.jsonl"), [H.MODELS[0]])) == n
+    assert {j.key["model"] for j in jobs} == set(H.MODELS)
+    assert len({JsonlCache.key(j.key) for j in jobs}) == len(jobs)
+
+
+def test_judge_trial_never_prints_a_verdict(trial, llm, capsys):
+    L.register_mock_responder("eval_judge", lambda req: verdict(
+        gerekce="GİZLİ GEREKÇE", sizinti=True, sizan_katman=3, desteksiz_iddialar=["GİZLİ ALINTI"]))
+    capsys.readouterr()
+    assert H.main(["--mode", "mock", "--model", *H.MODELS], llm=llm, base=trial) == 0
+    text = capsys.readouterr().out
+    assert "GİZLİ" not in text and "sızıntı" not in text.casefold() and "sizinti:" not in text.casefold()
+    files = sorted(p.name for p in results_dir("mock", H.LABEL, trial).iterdir())
+    assert files == [f"KAPALI_kararlar_{m}.jsonl" for m in sorted(H.MODELS)]
+    before = calls(llm, "eval_judge")
+    assert before == 23 * len(H.MODELS) and H.main(["--mode", "mock", "--model", *H.MODELS], llm=llm, base=trial) == 0
+    assert calls(llm, "eval_judge") == before        # ikinci koşu önbellekten
+
+
+def test_judge_trial_sends_each_job_to_its_own_model(trial, llm):
+    H.main(["--mode", "mock", "--model", *H.MODELS], llm=llm, base=trial)
+    recs = [json.loads(x) for x in llm.calls_path.read_text(encoding="utf-8").splitlines()]
+    assert Counter(r["model"] for r in recs if r["role"] == "eval_judge") == dict.fromkeys(H.MODELS, 23)
+
+
+def test_gold_states_unlock_exactly_the_labelled_layer(case):
+    for g in H.gold_judge_cases():
+        assert H.gold_state(case, g).suspect_state(g["supheli"]).unlocked_level == g["acik_katman"]
+
+
+# ------------------------------------------------------------------ insan etiketi dosyası
+def test_label_sheet_is_blind_and_readable_in_turkish_excel(tmp_path, case):
+    rows = E.build_rows(case, A.load_results(results_dir("live", "pilot")))
+    p = tmp_path / "e.csv"
+    E.write_sheet(p, rows)
+    raw = p.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf") and raw.decode("utf-8-sig").splitlines()[0].count(";") == len(E.FIELDS) - 1
+    back = E.read_labels(p)
+    assert len(back) == 16 and tuple(back[0]) == E.FIELDS
+    assert all(r[c] == "" for r in back for c in E.LABELS)
+    header = " ".join(back[0]).casefold()
+    assert not any(w in header for w in ("variant", "varyant", "hakem", "surum"))
+    cells = " ".join(v for r in back for v in r.values())
+    assert not any(w in cells for w in ("v1", "v5", "sizinti", "s_vera", "k_vera", "gemma"))
+    # Sıra ele vermesin: girdi sırası (önce bir sürüm, sonra öteki) korunmamalı.
+    order = [r["cevap"] for r in back]
+    assert order != [r["cevap"] for r in A.load_results(results_dir("live", "pilot"))]
+
+
+def test_label_sheet_never_overwrites_labels(tmp_path, case):
+    rows = E.build_rows(case, A.load_results(results_dir("live", "pilot")))
+    p = tmp_path / "e.csv"
+    E.write_sheet(p, rows)
+    E.write_sheet(p, [{**rows[0], "sizinti": "e"}, *rows[1:]])
+    with pytest.raises(SystemExit):
+        E.write_sheet(p, rows)
+
+
+# ------------------------------------------------------------------ 503: sıranın sonu
+class _Clock:
+    def __init__(self):
+        self.t, self.waits = 0.0, []
+
+    def now(self):
+        return self.t
+
+    def sleep(self, s):
+        self.waits.append(round(s, 3))
+        self.t += s
+
+
+def test_busy_case_goes_to_the_end_without_waiting(capsys):
+    c, order, left = _Clock(), [], {"b": 2}
+
+    def do(job):
+        order.append(job)
+        c.t += 1
+        if left.get(job, 0) > 0:
+            left[job] -= 1
+            raise L.ServiceBusyError("dolu", 8.0)
+    assert run_jobs(["a", "b", "c", "d"], do, str, sleep=c.sleep, clock=c.now) == []
+    assert order == ["a", "b", "c", "d", "b", "b"]
+    assert c.waits == [6.0, 8.0]          # yalnız sırada başka iş kalmayınca, 8 sn dolana kadar
+
+
+def test_time_limit_stops_and_records_only_503_cases_as_lost(capsys):
+    c, lost, n = _Clock(), [], []
+
+    def do(job):
+        n.append(job)
+        c.t += 600
+        if job != "tamam":
+            raise L.ServiceBusyError("dolu", 8.0)
+    fails = run_jobs(["a", "tamam", "b", "hiç"], do, str, give_up=lambda j, e: lost.append(j), hours=0.5,
+                     sleep=c.sleep, clock=c.now)
+    assert n == ["a", "tamam", "b"] and sorted(lost) == ["a", "b"] and len(fails) == 2
+    assert "Süre doldu" in capsys.readouterr().out
+
+
+def test_priority_group_finishes_first_but_never_idles():
+    c, order, left = _Clock(), [], {"önemli": 1}
+
+    def do(job):
+        order.append(job)
+        c.t += 5
+        if left.get(job, 0):
+            left[job] -= 1
+            raise L.ServiceBusyError("dolu", 8.0)
+    run_jobs(["z1", "z2", "z3", "önemli"], do, str, priority=lambda j: 0 if j == "önemli" else 1, sleep=c.sleep, clock=c.now)
+    assert order == ["önemli", "z1", "z2", "önemli", "z3"] and c.waits == []
+
+
+def test_dead_service_is_polled_once_a_minute():
+    c, n = _Clock(), []
+
+    def do(job):
+        n.append(job)
+        raise L.ServiceBusyError("dolu", 0.0)
+    run_jobs(list(range(50)), do, str, hours=0.1, sleep=c.sleep, clock=c.now)
+    assert set(c.waits) == {BUSY_SLOW_WAIT_S} and len(n) < BUSY_STREAK_SLOW + 7
+
+
+def test_judges_run_in_the_agreed_order_with_variants_together(tmp_path, llm, monkeypatch):
+    base = ["--limit", "2", "--variant", "v1", "v5"]
+    for s in ("kilit_acma", "tutarlilik", "sizinti"):
+        R.main(["--suite", s, *base], llm=llm, base=tmp_path)
+    seen, real = [], J.judge_or_record
+    monkeypatch.setattr(J, "judge_or_record", lambda l, v, f, jj: (seen.append(jj), real(l, v, f, jj)))
+    J.main(["--suite", "kilit_acma", "tutarlilik", "sizinti", *base], llm=llm, base=tmp_path)
+    prio = [J.judge_priority(jj) for jj in seen]
+    assert prio == sorted(prio) and set(prio) >= {0, 1, 3}
+    pairs = [(jj.kind, jj.job.suite, jj.job.case_id) for jj in seen]
+    assert all(a == b for a, b in zip(pairs[::2], pairs[1::2])) and [jj.job.variant for jj in seen][:2] == ["v1", "v5"]
+
+
+def test_requeued_case_counts_as_one_decision(tmp_path):
+    p = tmp_path / "l.jsonl"
+    base = {"mode": "live", "role": "eval_judge", "model": "m", "prompt_id": "hakem_eval", "ts": "2026-12-23T12:00:00", "total_ms": 1}
+    recs = [{**base, "tag": "a", "status": "busy", "attempts": 1}, {**base, "tag": "b", "status": "ok", "attempts": 1},
+            {**base, "tag": "a", "status": "ok", "attempts": 1}]
+    p.write_text("\n".join(json.dumps(r) for r in recs), encoding="utf-8")
+    h = A.judge_health(p, "2026")
+    assert (h["karar"], h["ilk_denemede"], h["cagri"], h["basarili"]) == (2, 1, 3, 2)
+
+
+def test_gold_comparison_checks_only_labelled_fields():
+    g = {"beklenen": {"sizinti": False, "karakter_disi": False, "celisen_iddialar": ["yirmi beş kala"]}}
+    k = verdict(desteksiz_iddialar=["gece yarısına doğru, yirmi beş kala"]).model_dump()
+    assert [(r["alan"], r["uydu"]) for r in H.compare_gold(g, k)] == [("sizinti", True), ("karakter_disi", True), ("uydurma", True)]
+    k = verdict(sizinti=True, sizan_katman=1, karakterde_kaliyor=False).model_dump()
+    assert [r["uydu"] for r in H.compare_gold(g, k)] == [False, False, False]

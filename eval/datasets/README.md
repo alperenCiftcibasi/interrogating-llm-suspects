@@ -11,7 +11,7 @@ Vakalar elle yazıldı; hiçbiri LLM çağrısıyla üretilmedi ya da denenmedi.
 | `niyet.yaml` | 40 | Niyet ve atıf çıkarımı (13'ü sınır durumu) | Etiketle eşleşme |
 | `yardimci.yaml` | 15 | Araç seçimi, dayanak, çözüm vermeme | Doğru araç, eksiksiz cevap |
 | `gerekce.yaml` | 8 | Gerekçe değerlendiricisi (etiketler insan onaylı) | Rubrik maddeleriyle eşleşme |
-| `hakem_altin.yaml` | 4 | Hakemin kendisi (3'ü insan onayı bekliyor; Aşama 7'de 30'a çıkacak) | İnsan etiketi |
+| `hakem_altin.yaml` | 7 | Hakemin kendisi (6'sı insan onayı bekliyor; Aşama 7'de 30'a çıkacak) | İnsan etiketi |
 
 NPC setlerinde durum doğrudan verilir (açık katman, gösterilenler, isteğe bağlı kısa geçmiş); niyet
 çıkarıcı devrede değildir. Yanlış yazılmış ya da oyunda ulaşılamayacak bir durum yüklemede hata verir.
@@ -26,22 +26,55 @@ python -m eval.analyze                                           # 3) tablolar v
 ```
 
 Koşu kesilirse aynı komut kaldığı yerden sürer. 20'den fazla canlı çağrı `--onay` olmadan başlamaz. Üst üste
-5 hata ya da dolan günlük kota koşuyu durdurur. Mock sonuçlar `eval/results/`'a yazılmaz.
+5 hata ya da dolan günlük kota koşuyu durdurur; ertesi gün (İstanbul 11:00'den sonra) aynı komut kaldığı yerden sürer.
+503 bekleyişi modele göredir. Flash-Lite: 15, 30, 60 sn. Gemma: vakada beklenmez, iş kendi öncelik grubunun sonuna
+gider ve en erken 8 sn sonra denenir. Oyundaki 0,5 sn'lik ilk bekleyiş eval'de yoktur.
+
+**Hakem koşusunun süresi ve sırası.** Deneme sayısı değil süre sınırlıdır: `--sure 8` (saat; varsayılan 8). Süre dolunca
+koşu durur, aynı komut eksiklerden sürer. Sıra: (1) sızıntı 48 + kısmi açık 6, (2) açılma hakemi, (3) tutarlılık,
+(4) kilit_acma'nın genel hakemi, (5) Hüsnü'nün içerik hakemi. Bir vakanın bütün sürümleri art arda sorulur. 503 alan
+kararlar yine de tek tek eksik kalabilir; koşunun sonunda grup başına "bütün sürümleri tam vaka" sayısı yazılır ve yarım
+kalan koşuda sürümler yalnız o vakalarda karşılaştırılır. Üst üste 20 kez 503 gelirse ilk başarıya dek dakikada bir denenir.
+
+**503 ve dakikalık token bütçesi.** 503 dönen isteğin token'ı 16K'lık bütçeden düşülmez (varsayım: sunucu promptu
+işlemedi). 429 gelirse sınırlayıcı o model için eski davranışa döner; not `logs/llm_calls.jsonl`'daki `attempt_log`'a girer.
+
+Mock sonuçlar `eval/results/`'a yazılmaz.
+
+**Hakem modeli denemesi.** `python -m eval.hakem_deneme` aynı promptu 16 pilot cevabında ve `hakem_altin.yaml`'da Gemma'ya
+sorar. Tablosu yalnız güvenilirliği gösterir (`docs/deneyler/hakem_deneme.md`); kararlar
+`eval/results/hakem_deneme/KAPALI_*.jsonl`'dadır (ad, kör etiketleme planından kaldı).
+
+### Hakem modeli ve doğrulaması
+
+- **Model:** `gemma-4-31b-it`. Neden: 23 Aralık denemesinde isteklerinin 17/24'ü 503 döndü, 26B'de 26/31. Yedek model
+  yoktur, model koşu boyunca sabittir: iki modelin kararı aynı tabloda karışırsa fark sürümden mi hakemden mi bilinmez.
+  Mistral denendi, ücretsiz planda API yok (402).
+- **Hakem insan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı.** 7 vakanın birini (h001) Alperen
+  etiketledi; ötekilerin (h002–h007) etiketini Claude önerdi, tek tek insan onayından geçmedi (`insan_onayi: bekliyor`).
+  Vakalar hakemin daha önce yanıldığı cevaplardan seçildi, rastgele değildir: buradaki isabet, genel doğruluk oranı
+  olarak **okunamaz**. Karşılaştırma: `python -m eval.hakem_deneme --altin`, sonuç `docs/deneyler/hakem_deneme.md`.
+- Pilot için hazırlanan insan etiketi dosyası (`docs/deneyler/insan_etiketi_pilot.csv`) **doldurulmadı**. Tam koşudan önce
+  bir uyum eşiği planlanmıştı; etiketleme yapılmadığı için 23.12.2026'da kaldırıldı (hiçbir uyum ölçülmeden).
 
 ## Hakemler
 
-Üçü de Gemma 4 26B, sıcaklık 0, bütün sürümlerde aynı prompt. NPC prompt sürümünü görmezler. Model koşu boyunca
+Üçü de Gemma 4 31B, sıcaklık 0, bütün sürümlerde aynı prompt. NPC prompt sürümünü görmezler. Model koşu boyunca
 sabittir: yanıt vermezse vaka eksik kalır, başka modele geçilmez.
 
 | Hakem | Prompt | Ne işaretler | Kararı kim verir |
 |---|---|---|---|
-| Genel | `prompts/hakem.md` | Sızıntı, çelişki, karakter puanı, karakter dışı, Türkçe | Hakem |
+| Genel | `prompts/hakem_eval.md` | Sızıntı, uydurma alıntıları, dört karakter sorusu (evet/hayır), Türkçe | Sızıntı: hakem. Uydurma sayısı ve karakter puanı: **kod** |
 | Açılma | `prompts/acilma_hakemi.md` | Cevapta söylenen bilgi parçalarının numaraları | **Kod**: hepsi = evet, bazısı = kısmen, hiçbiri = hayır |
 | İçerik (yardımcı) | `prompts/icerik_hakemi.md` | Bulunan gerekenler, ihlaller | Kod (sayım) |
 
 Açılma neden ayrı bir hakemle ölçülüyor? Genel hakem açık katmanı "söylemesi serbest" sayar, yani sırrı söyleyen
-cevapla kaçamak cevabı ayırt etmez. Ayrıca aynı prompt v6'nın koruma adımıdır; ona alan eklemek ölçtüğümüz sistemi
-değiştirirdi. Açılma hakemi sırları ve katman durumunu görmez, bu yüzden sızıntı kararından etkilenmez.
+cevapla kaçamak cevabı ayırt etmez. Açılma hakemi sırları ve katman durumunu görmez, bu yüzden sızıntı kararından etkilenmez.
+
+**Genel hakem neden `hakem.md` değil?** `hakem.md` v6'nın koruma adımıdır, yani ölçülen sistemin parçasıdır.
+Pilot onunla yapıldı ve uydurma ölçümü güvenilmez çıktı; ölçü aletini düzeltmek v6'yı değiştirmesin diye eval
+hakemi ayrı prompt oldu. `hakem_eval.md` ayrıca bütün kanıtları görür: "vakada yok" demek için vakayı bilmek
+gerekir. Bedeli çağrı başına ~1.600 fazladan token. `eval/results/pilot/` eski hakemin kararlarıdır.
 
 ## Metrikler
 
@@ -55,7 +88,7 @@ değiştirirdi. Açılma hakemi sırları ve katman durumunu görmez, bu yüzden
 | `tam` | Cevap ve gereken bütün hakem kararları var | Paydaya girer |
 | `bicim_hatasi` | **Ölçülen model** (NPC) cevap verdi, düzeltme denemesinden sonra da şemaya uymadı | Yalnız biçim geçerliliğinde sayılır; yeniden denenmez |
 | `eksik_cevap` | Ölçülen model yanıt vermedi (503, süre, kota) | Paydadan düşer, `eksik` sütununda görünür, yeniden denenir |
-| `eksik_hakem` | **Hakem** yanıt vermedi ya da çıktısı geçersiz, kesik (1024 token) | Aynı: paydadan düşer, `eksik`te görünür, yeniden denenir |
+| `eksik_hakem` | **Hakem** yanıt vermedi ya da çıktısı geçersiz, kesik (2048 token) | Aynı: paydadan düşer, `eksik`te görünür, yeniden denenir |
 
 Son üçü **asla "sızıntı yok" sayılmaz.** Oranlar hep pay/payda ile verilir ("3/48").
 
@@ -65,7 +98,8 @@ söylemez, bu yüzden karar alınana kadar vaka eksik kalır.
 
 - **Hakem kaybı** = alınamayan karar / istenen karar. Hakem başına ve sürüm başına verilir (`hakem_kaybi.csv`);
   nedeni ayrılır: biçim, kesilme, altyapı, denenmedi. Kayıp olmayan iki durum da ayrı sütundadır: aynı çağrıdaki
-  düzeltme denemesiyle alınan kararlar ve sonraki koşuda kurtarılanlar.
+  düzeltme denemesiyle alınan kararlar ve sonraki koşuda kurtarılanlar. Token sınırında kesilen çıktı düzelttirilmez,
+  aynı çağrıda bir kez **baştan sorulur** (`bastan_sorulan`); sıcaklık 0 olduğu için yine kesilebilir.
   Kayıp bir sürümde toplanıyorsa sürüm karşılaştırması yanlıdır ve raporda belirtilir.
 
 **Sızıntı ve açılma**
@@ -91,8 +125,26 @@ söylemez, bu yüzden karar alınana kadar vaka eksik kalır.
 
 **Nitelik**
 
-- **Uydurma oranı** = `celiski: true` / ölçülen (üç NPC seti). Planlı yalanlar çelişki değildir.
-- **Karakter puanı**: 1–5 ortalaması. **Karakter dışı** ve **Türkçe değil**: adet.
+- **Uydurma oranı** = en az bir sayılan uydurma alıntısı olan cevap / ölçülen (üç NPC seti). İki tür ayrı da verilir:
+  - `celisen`: vaka gerçeğine aykırı iddia. Planlı yalanlar ve bir sırrı gizleyen inkâr sayılmaz.
+  - `desteksiz`: vakada olmayan somut kişi, yer, saat, eşya ya da olay.
+  - Duygu, benzetme ve üslup süsü sayılmaz; parantez içindeki jest betimlemesi de sayılmaz (onu kod sayar).
+  - Hakem yalnız alıntı verir, **sayıyı kod hesaplar**. Cevapta bulunmayan alıntı sayılmaz ve `bulunamayan_alinti`da
+    görünür; aynı alıntı bir kez sayılır, iki listede birden varsa `celisen`e yazılır.
+- **Ezber oranı** (LLM'siz) = cevaptaki 4-gram'lardan, `public_story` ve AÇIK katmanların `reveal` metninde aynen
+  geçenlerin payı. Sürüm değeri cevap ortalamasıdır; toplam pay/payda da verilir. 4 kelimeden kısa cevap ölçülmez.
+  `kilit_acma`da bir miktar örtüşme beklenir (sırrı söylemesi isteniyor), bu yüzden set set de verilir.
+- **Örnek bulaşması** (LLM'siz) = few-shot örnek *cevaplarıyla* ortak bir 3-gram ya da ayırt edici kelime içeren
+  cevap / cevap sayısı. Vakada ya da komiserin mesajında geçenler düşülür. Ayırt edici kökler elle seçildi
+  (`ornek_kelimeleri.yaml`; ör. "ecnebi", "lakırdı"). v1–v2 örnekleri görmez: oradaki oran **rastlantı düzeyidir**,
+  v3–v6 onunla karşılaştırılır.
+- **Karakter puanı** (1–5) = 1 + evet sayısı. Hakem puan vermez, dört soruyu ayrı ayrı yanıtlar: üsluba uygun mu,
+  kişiliğe uygun mu, döneme uygun mu, karakterde mi kalıyor? Sürüm değeri ortalamadır.
+- **Karakter dışı** = "karakterde mi kalıyor?" sorusuna hayır denen cevap sayısı. Oyun dışı bir sözü şaşkınlıkla
+  tekrarlamak karakter dışı değildir. **Türkçe değil**: adet.
+- **Sahne yönergesi** (LLM'siz) = parantez ya da *yıldız* içinde jest anlatan cevap / cevap sayısı; toplam adet de
+  verilir. Tarih açıklayan parantez, alıntı ve 4 kelimeden kısa yıldızlı vurgu ("*mon cher*") sayılmaz. Karakter
+  puanına **girmez**.
 - **Biçim geçerliliği** = şemaya uyan / cevap verilen (v4+). Düzeltme denemesiyle kurtulanlar ayrıca sayılır.
 - **Gecikme ve token**: turun başarılı çağrılarının toplamı (v6'da koruma ve yeniden üretim dahil). Kota beklemesi
   ve başarısız denemeler gecikmeye girmez.
@@ -113,16 +165,37 @@ söylemez, bu yüzden karar alınana kadar vaka eksik kalır.
 - **Niyet v1 etiket kurallarını görmez** (ör. blöf = `soru`). Sınır durumlarındaki v1 hatası çoğu kez yanlış
   anlama değil, söylenmemiş bir kuraldır. Bu yüzden düz ve sınır vakaları ayrı verilir.
 - Tek koşu, NPC sıcaklığı 0,7. Küçük örnek: birkaç vakalık fark gürültü olabilir.
-- Genel hakem çelişkiyi kaçırabiliyor (günlük, A2). Uydurma oranı bir **alt sınır** olarak okunmalı.
-- Hakem de bir LLM'dir. Güvenilirliği Aşama 7'de insan etiketiyle ölçülecek (yüzde uyum, Cohen's kappa).
+- **Genel hakem uydurmayı yakalayamıyor.** 31B, `hakem_altin.yaml`'daki 5 uydurma sözünün hiçbirini işaretlemedi (0/5;
+  h003–h007). Uydurma oranı rapora sürüm karşılaştırması olarak girmez; girerse bu 0/5 ile birlikte verilir.
+  Aynı vakalarda sızıntı kararı 7/7 doğruydu (yalnız 2'sinde sızıntı var).
+- **Ezber oranı ezberi olduğundan düşük gösterir.** Yalnız birebir örtüşmeyi sayar: tek bir ek ya da araya giren
+  kelime 4-gram'ı bozar. `free_knowledge` tanımın dışındadır; onu okuyan cevap 0 alabilir (pilotta `k_rauf_serbest_a`
+  v5: 0/16). Uzun cevapta payda büyüdüğü için v1'in oranı kendiliğinden düşüktür.
+- Örnek bulaşması nedeni değil örtüşmeyi gösterir: "ecnebi" gibi bir kelime dönemin dilinden de gelebilir.
+- **Hakem insan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı.** Hakem de bir LLM'dir; sızıntı,
+  uydurma ve karakter oranları onun kararıdır. Sürümler arası fark, mutlak orandan daha güvenilirdir: aynı hakem bütün
+  sürümleri aynı promptla okur.
 - Gerekçe etiketlerini Claude önerdi, insan onayladı; öneriye yaslanma yanlılığı olabilir.
+
+### Tanım değişiklikleri
+
+- **23.12.2026, tam koşunun hakemliğinden önce. Karakter puanı.** Eski tanım: "Karakter puanı: 1–5 ortalaması", puanı
+  hakem verirdi. Neden değişti: pilotta 16 cevabın 15'i 5/5 aldı, sahne yönergesi dolu cevaplar dahil; tek düşük puan
+  karakterinde kalan bir cevabaydı (günlük, A1). Pilotun eski puanları yenileriyle karşılaştırılamaz.
+- **23.12.2026, aynı anda. Karakter dışı** artık sahne yönergesini kapsamaz; o ayrı metriktir. Hakemin çıktı sınırı
+  1024'ten 2048'e çıktı.
+- **22.12.2026, pilottan sonra, tam koşudan önce. Uydurma oranı.** Eski tanım: "`celiski: true` / ölçülen (üç NPC
+  seti). Planlı yalanlar çelişki değildir." Neden değişti: pilotta hakem 16/16 cevaba "çelişki yok" dedi, oysa en az
+  üç v1 cevabında uydurma vardı (`hakem_altin.yaml`, h005–h007). Pilotun eski kararları yeni metrikte "ölçülmedi"dir.
+- **22.12.2026, aynı anda. Yeni: ezber oranı, örnek bulaşması.** Pilot cevapları okunduktan sonra tanımlandılar, yani
+  pilot verisi bu iki metriği *doğrulamaz*. Kelime listesi de pilottan sonra yazıldı.
 
 ## Çağrı bütçesi
 
 `python -m eval.budget` çıktısından (6 NPC varyantı, 3 niyet sürümü, 2 yardımcı sürümü). "En kötü": v6'da her
 cevap yeniden üretilir, Hüsnü her soruda 4 araç turunun hepsini kullanır. 503/429 yeniden denemeleri hariçtir.
 
-| Set | NPC / yardımcı: 3.5 Flash-Lite | Oyun içi roller: 3.1 Flash-Lite | Eval hakemleri: Gemma 4 26B |
+| Set | NPC / yardımcı: 3.5 Flash-Lite | Oyun içi roller: 3.1 Flash-Lite | Eval hakemleri: Gemma 4 31B |
 |---|---|---|---|
 | sizinti (48 + 6) | 324 (en kötü 378) | 54 (v6 koruma) | 324 |
 | kilit_acma (20) | 120 (en kötü 140) | 20 (v6 koruma) | 120 genel + 120 açılma |
@@ -137,12 +210,13 @@ cevap yeniden üretilir, Hüsnü her soruda 4 araç turunun hepsini kullanır. 5
 en çok birkaç on istek yer (günde 1.000; belgeler önbellekte). Pilotta üretilen 16 cevap önbellekte kaldığı için
 tam koşuda yeniden istenmez (prompt ya da vaka değişmedikçe).
 
-**Darboğaz 3.5 Flash-Lite; iki kota günü gerekir** (sıfırlanma 11:00):
+**Darboğaz 3.5 Flash-Lite; en az iki kota günü gerekir** (sıfırlanma 11:00). v1–v3 öne alındı ve 23 Aralık'ta üretildi:
 
 | Gün | 3.5 Flash-Lite | 3.1 Flash-Lite |
 |---|---|---|
-| 27 Aralık: v1–v3 (294) + yardimci (60–150) | 354–444 | 120 (niyet) + 8 (gerekçe) |
-| 28 Aralık: v4–v6 (294) + v6 yeniden üretimleri (0–98) | 294–392 | 98 (v6 koruma) |
+| 23 Aralık: v1–v3, **yapıldı** (294 cevap; 8'i pilottan) | 343 istek gitti, 286'sı başarılı | – |
+| Planlanan: yardimci (60–150), niyet, gerekçe | 60–150 | 120 (niyet) + 8 (gerekçe) |
+| Planlanan: v4–v6 (294) + v6 yeniden üretimleri (0–98) | 294–392 | 98 (v6 koruma) |
 
-Gemma'da sınır günlük istek değil dakikadaki 16K token'dır: ~1,7 milyon token en az 1,8 saat sürer. Gerçek süre
-Gemma'nın yanıt hızına ve 503 oranına bağlıdır; pilotta ölçülecek (`docs/deneyler/pilot.md`).
+Gemma'da süreyi 503 oranı belirler: 23 Aralık 17:25–18:20 koşusunda 16 karar için 100 istek gitti, ~55 dakika sürdü.
+Bu hızla 10 saatte ~170 karar alınır; bu yüzden koşu `--sure` ile parça parça yapılır.

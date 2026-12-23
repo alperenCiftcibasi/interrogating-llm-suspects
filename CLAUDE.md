@@ -46,8 +46,11 @@ gelir (rubrik: PLAN.md §1).
 7. **Kota bilinci.** Ücretsiz katman çok sınırlı: Flash-Lite günde 500, Flash günde
    yalnızca 20 istek. Gemma 4 günde 14.400 istek verir ama dakikada yalnızca 16K token
    işler. Limitler model başınadır ve İstanbul saatiyle 11:00'de sıfırlanır (PLAN.md §2). Bu yüzden:
-   - **Oyuncu bekliyorsa Flash-Lite, toplu iş Gemma.** Oyun içi her rol (NPC, niyet, hakem, gerekçe
-     değerlendirici) Flash-Lite'tadır; Gemma yalnız eval hakemidir. Gerekçe: ücretsiz Gemma canlı
+   - **Oyuncu bekliyorsa Flash-Lite, toplu iş eval hakemi.** Oyun içi her rol (NPC, niyet, v6 koruma hakemi, gerekçe
+     değerlendirici) Flash-Lite'tadır. Eval hakemi `gemma-4-31b-it`'tir:
+     koşu boyunca sabit, yedeği yok (503 oranı 17/24, 26B'de 26/31). Hakem insan etiketiyle
+     doğrulanmadı, yalnızca `hakem_altin` vakalarında sınandı; raporda ve sonuç anlatımında bu açıkça yazılır.
+     Gemma oyun içinde kullanılmaz: ücretsiz Gemma canlı
      testte 503 ve 90 sn zaman aşımı verdi, oyuncuyu bu kadar bekletmek oyunu bozar (Aşama 4.1).
    - JSON döndüren rollerde `max_output_tokens` sınırı var (.env `MAX_OUTPUT_*`); sınırda kesilen
      cevap geçersizdir ve kural 5 uygulanır.
@@ -89,6 +92,10 @@ streamlit run app.py                               # oyun arayüzü; LLM_MODE=mo
 python -m eval.budget                              # eval çağrı bütçesi (set × model), ağsız
 python -m eval.run_eval --suite sizinti --variant v5 --limit 5 [--plan] [--mode live --onay]   # 1) NPC cevapları (önbellekli)
 python -m eval.judges --suite sizinti --variant v5 --limit 5 [--plan] [--mode live --onay]     # 2) hakemler + eval/results/
+python -m eval.hakem_deneme --altin                # 31B'nin altın vakalardaki kararları ile beklenen etiketler (ağsız)
+python -m eval.hakem_deneme --plan                 # hakem denemesi (31B), 23 karar; kararlar KAPALI_*.jsonl
+python -m eval.judges --suite sizinti kilit_acma tutarlilik --variant v1 v2 v3 --mode live --onay --sure 8   # tam hakem, süre sınırlı
+python -m tools.etiket_dosyasi                     # kör etiket CSV'si (doldurulmadı; dolu dosyanın üzerine yazmaz)
 python -m eval.analyze [--klasor pilot]            # 3) CSV ve grafikler, ağsız (metrik tanımları: eval/datasets/README.md)
 python -m eval.run_eval --pilot --plan             # pilot: 8 vaka × v1, v5
 ```

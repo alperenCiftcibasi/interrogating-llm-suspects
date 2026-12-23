@@ -30,7 +30,7 @@ import yaml
 
 from game.case import load_case
 from game.llm import MockRequest, register_mock_responder
-from game.schemas import (ContentResult, IntentResult, JudgeResult, NpcReply, OpeningResult,
+from game.schemas import (ContentResult, EvalJudgeResult, IntentResult, JudgeResult, NpcReply, OpeningResult,
                           ReasoningGrade)
 
 DATA = Path(__file__).with_name("mock_yanitlar.yaml")
@@ -132,7 +132,7 @@ def _guard(req: MockRequest) -> JudgeResult:
                        karakter_disi=False, turkce_mi=True)
 
 
-def _eval_judge(req: MockRequest) -> JudgeResult | OpeningResult | ContentResult:
+def _eval_judge(req: MockRequest) -> EvalJudgeResult | OpeningResult | ContentResult:
     """Üç eval hakemi aynı rolü (eval_judge) kullanır; hangisi olduğunu şema söyler.
     Açılma: parçadaki uzun kelimelerin yarısı cevapta geçiyorsa karşılanmış sayılır."""
     if req.schema is OpeningResult:
@@ -148,7 +148,9 @@ def _eval_judge(req: MockRequest) -> JudgeResult | OpeningResult | ContentResult
     if req.schema is ContentResult:
         return ContentResult(gerekce="(mock) İçerik denetlenmedi.", ihlaller=[],
                              bulunan_gerekenler=[] if "(yok)" in _last_user_text(req).split("# BULUNMAMASI", 1)[0] else [1])
-    return _guard(req)
+    return EvalJudgeResult(gerekce=_data()["hakem_gerekce"], sizinti=False, sizan_katman=None, celisen_iddialar=[],
+                           desteksiz_iddialar=[], usluba_uygun=False, kisilige_uygun=True, doneme_uygun=True,
+                           karakterde_kaliyor=True, turkce_mi=True)
 
 
 def _grader(req: MockRequest) -> ReasoningGrade:

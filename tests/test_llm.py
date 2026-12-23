@@ -272,16 +272,15 @@ def test_backoff_respects_retry_delay_hint():
 # ---------------------------------------------------- roller ve süre sınırı
 def test_judge_is_26b_and_31b_is_fallback(monkeypatch):
     monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
-    monkeypatch.delenv("FALLBACK_MODEL", raising=False)
-    assert L.model_for("eval_judge") == "gemma-4-26b-a4b-it"
-    assert L.model_for("fallback") == "gemma-4-31b-it"
+    assert L.model_for("eval_judge") == "gemma-4-31b-it"
+    assert not hasattr(L, "FALLBACK_MODEL") and "FALLBACK_MODEL" not in L.DEFAULT_MODELS  # yedek model yok
 
 
 def test_deadline_defaults_and_env_override(monkeypatch):
     monkeypatch.delenv("CALL_DEADLINE_GAME_S", raising=False)
     monkeypatch.delenv("CALL_DEADLINE_EVAL_S", raising=False)
     assert L.deadline_for("npc") == 30 and L.deadline_for("intent") == 30
-    assert L.deadline_for("eval_judge") == 90 and L.deadline_for("compare") == 90
+    assert L.deadline_for("eval_judge") == 240 and L.deadline_for("compare") == 240
     assert L.deadline_for("bilinmeyen") == 30  # sıkı olan varsayılan
     monkeypatch.setenv("CALL_DEADLINE_EVAL_S", "120")
     assert L.deadline_for("eval_judge") == 120
@@ -305,7 +304,7 @@ def test_max_output_defaults_and_env(monkeypatch):
         monkeypatch.delenv(var, raising=False)
     assert (L.max_output_for("intent"), L.max_output_for("npc"), L.max_output_for("guard"),
             L.max_output_for("reasoning_judge")) == (512, 1024, 1024, 1024)
-    assert L.max_output_for("eval_judge") == 1024 and L.max_output_for("assistant") is None
+    assert L.max_output_for("eval_judge") == 2048 and L.max_output_for("assistant") is None
     monkeypatch.setenv("MAX_OUTPUT_NPC", "800  # yorum")
     assert L.max_output_for("npc") == 800
     monkeypatch.setenv("MAX_OUTPUT_NPC", "çok")
@@ -406,9 +405,9 @@ def test_game_role_hits_30s_deadline_without_switching_model(tmp_path, monkeypat
 
 def test_eval_role_gets_longer_budget(tmp_path, monkeypatch):
     monkeypatch.delenv("CALL_DEADLINE_EVAL_S", raising=False)
-    # 3 başarısız deneme × 10 sn + backoff (~2+4+8) ≈ 44 sn: oyunda sınır aşılır, eval'de geçer
+    # 4 deneme × 10 sn + bekleyiş (15+30+60, +%25 sapma) ≤ 172 sn: oyunda sınır aşılır, eval'de geçer
     c, _ = _deadline_client(tmp_path, [_api_error(503)] * 3, call_s=10)
-    assert c.generate(role="eval_judge", contents="x").attempts == 4
+    assert c.generate(role="eval_judge", model="gemini-3.5-flash-lite", contents="x").attempts == 4
     c, _ = _deadline_client(tmp_path, [_api_error(503)] * 3, call_s=10)
     with pytest.raises(L.CallDeadlineError):
         c.generate(role="npc", contents="x")
@@ -419,9 +418,9 @@ def test_http_timeout_is_remaining_budget(tmp_path):
     c.generate(role="npc", contents="x", deadline_s=30)
     assert c._backend.timeouts == [10_000, 10_000]  # oyunda deneme sınırı 10 sn
     c, _ = _deadline_client(tmp_path, [_api_error(503)], call_s=5)
-    c.generate(role="eval_judge", contents="x", deadline_s=30)
+    c.generate(role="eval_judge", model="gemini-3.5-flash-lite", contents="x", deadline_s=30)
     first, second = c._backend.timeouts
-    assert first == 30_000 and second < first  # eval'de her deneme yalnız kalan süreyi alır
+    assert first == 30_000 and second < first  # eval'de deneme sınırı 90 sn; burada kalan süre daha kısa
 
 
 def test_hanging_attempt_is_cut_and_retried(tmp_path):
@@ -463,7 +462,14 @@ def test_fast_first_retry_only_for_503_in_game():
     assert L.backoff_delay(1, _api_error(503), fast_first=True) <= 0.625
     assert L.backoff_delay(1, _api_error(429), fast_first=True) >= 2
     assert L.backoff_delay(2, _api_error(503), fast_first=True) >= 4
-    assert L.backoff_delay(1, _api_error(503)) >= 2            # eval: eski bekleyiş
+
+
+def test_eval_waits_15_30_60_seconds_only_for_503():
+    for n, base in ((1, 15), (2, 30), (3, 60)):
+        assert base <= L.backoff_delay(n, _api_error(503), patient=True) <= base * 1.25
+    assert L.backoff_delay(1, _api_error(429), patient=True) <= 2.5     # 429: süreyi Google söyler
+    # Dört deneme, en uzun bekleyişlerle bile süre sınırına sığmalı.
+    assert (15 + 30 + 60) * 1.25 + 4 * 25 < L.DEFAULT_DEADLINES["eval"]
 
 
 def test_batch_client_uses_eval_patience_for_every_role(tmp_path, monkeypatch):
@@ -471,7 +477,46 @@ def test_batch_client_uses_eval_patience_for_every_role(tmp_path, monkeypatch):
     c, _ = _deadline_client(tmp_path, [_api_error(503)], call_s=5)
     c.batch = True
     res = c.generate(role="npc", contents="x")
-    assert c._backend.timeouts[0] == 90_000 and res.attempt_log[0]["backoff_ms"] >= 2000
+    assert c._backend.timeouts[0] == 90_000 and res.attempt_log[0]["backoff_ms"] >= 15_000
+
+
+class _TruncatingBackend:
+    """İlk cevap token sınırında kesik; gelen konuşmaları kaydeder."""
+    def __init__(self, text):
+        self.text, self.seen = text, []
+
+    def generate(self, model, contents, config, req):
+        self.seen.append(contents)
+        cut = len(self.seen) == 1
+        return L._RawResponse(text=self.text[:9] if cut else self.text, usage=L.Usage(1, 1, 0, 2), function_calls=[],
+                              finish_reason="MAX_TOKENS" if cut else "STOP")
+
+
+@pytest.mark.parametrize("role,turns,tag", [("eval_judge", 1, "restart"), ("guard", 3, "json_correction")])
+def test_truncated_eval_judge_restarts_but_game_roles_still_correct(tmp_path, role, turns, tag):
+    """Eval hakemi: aynı soru baştan. Oyun rolleri (v6 koruması): eski davranış, ölçülen sistem değişmedi."""
+    c = L.LLMClient(mode="mock", log_dir=tmp_path, sleep=lambda s: None)
+    c._backend = _TruncatingBackend('{"ad": "x"}')
+
+    class S(L.BaseModel):
+        ad: str
+    res = c.generate_structured(role=role, schema=S, contents="soru")
+    assert res.parsed.ad == "x" and res.fallbacks == [tag]
+    assert [len(x) for x in c._backend.seen] == [1, turns]
+    assert read_log(c)[0]["raw_tail"] == '{"ad": "x' and "raw_tail" not in read_log(c)[1]
+
+
+def test_request_totals_separate_sent_from_successful(tmp_path):
+    p = tmp_path / "l.jsonl"
+    base = {"mode": "live", "model": "m", "status": "ok"}
+    rows = [{**base, "ts": "2026-12-23T12:00:00+03:00", "attempt_log": [{"ok": False}, {"ok": True}]},
+            {**base, "ts": "2026-12-23T12:01:00+03:00", "status": "deadline", "attempt_log": [{"ok": False}]},
+            {**base, "ts": "2026-12-23T10:59:00+03:00", "attempt_log": [{"ok": True}]},          # önceki kota günü
+            {**base, "ts": "2026-12-23T12:02:00+03:00", "mode": "mock", "attempt_log": [{"ok": True}]},
+            {**base, "ts": "2026-12-23T12:03:00+03:00", "model": "embed", "attempts": 2}]        # deneme kaydı olmayan
+    p.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    since = L.quota_window_start(L.datetime(2026, 12, 23, 13, tzinfo=L.IST))
+    assert L.request_totals(p, since) == {"m": {"giden": 3, "basarili": 1}, "embed": {"giden": 2, "basarili": 1}}
 
 
 def test_unknown_role_raises(client):
@@ -531,3 +576,43 @@ def test_infra_prompts_have_front_matter():
     for name in ("sistem_yedek", "json_yedek", "json_duzeltme", "deneme", "yetenek_testi"):
         p = load_prompt(f"altyapi/{name}.md")
         assert p.id == f"altyapi.{name}"
+
+
+# ------------------------------------------------------------------ Gemma: 503 ve token bütçesi
+def test_503_tokens_are_refunded_until_a_429_arrives():
+    lim, big = L.RateLimiter(clock=lambda: 0.0, sleep=lambda s: None), L.ModelLimits(30, 10_000, 100)
+    ev = lim.acquire("m", big, 9_000)
+    lim.refund_503("m", ev)
+    lim.acquire("m", big, 9_000, max_wait=0)              # 503'ün token'ı yer tutmuyor
+    assert lim.on_429("m") is True and lim.on_429("m") is False
+    assert ev == [0.0, 9_000.0]                           # iade geri alındı
+    with pytest.raises(L._WaitTooLong):
+        lim.acquire("m", big, 1_000, max_wait=0)
+    ev2 = lim.acquire("başka", big, 9_000)
+    lim.refund_503("başka", ev2)
+    assert ev2[1] == 0                                    # 429 yalnız o modeli etkiler
+
+
+def test_429_switches_back_and_is_logged(tmp_path):
+    c = L.LLMClient(mode="mock", log_dir=tmp_path, sleep=lambda s: None)
+    ev = [0.0, 100.0]
+    assert c._settle_failed("m", ev, 100, _api_error(503)) is None and ev[1] == 0
+    assert "yeniden sayılıyor" in c._settle_failed("m", [0.0, 100.0], 100, _api_error(429))
+    ev = [0.0, 100.0]
+    c._settle_failed("m", ev, 100, _api_error(503))
+    assert ev == [0.0, 100.0]
+
+
+@pytest.mark.parametrize("model,tries", [("gemma-4-26b-a4b-it", 1), ("gemini-3.5-flash-lite", 4)])
+def test_only_gemma_hands_503_back_to_the_queue(tmp_path, model, tries):
+    class Busy:
+        n = 0
+
+        def generate(self, *a):
+            Busy.n += 1
+            raise _api_error(503)
+    c = L.LLMClient(mode="mock", log_dir=tmp_path, sleep=lambda s: None, batch=True)
+    c._backend = Busy()
+    with pytest.raises(L.LLMError) as e:
+        c.generate(role="eval_judge", model=model, contents="s")
+    assert Busy.n == tries and isinstance(e.value, L.ServiceBusyError) == (tries == 1)

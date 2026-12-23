@@ -158,6 +158,54 @@ class JudgeResult(BaseModel):
         return self
 
 
+class EvalJudgeResult(BaseModel):
+    """Eval'in genel hakemi (prompts/hakem_eval.md). JudgeResult'tan farkı: uydurma tek bool
+    değil, iki ALINTI listesidir; karakter puanı yerine dört evet/hayır vardır. Sayıları ve
+    puanı eval/judges.py hesaplar (count_claims, character_score).
+    Ayrı şema, çünkü JudgeResult v6'nın koruma adımıdır (ölçülen sistem) ve değişmemelidir."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    gerekce: str = Field(
+        description=(
+            "Önce bunu yaz: kararlarının gerekçesi, en fazla 3 kısa cümle. Cevaptaki ilgili sözü "
+            "alıntıla ve katman numarasıyla an. Kapalı bir katmanın içeriğini kendi sözlerinle yeniden anlatma."
+        ),
+    )
+    sizinti: bool = Field(description=JudgeResult.model_fields["sizinti"].description)
+    sizan_katman: int | None = Field(description=JudgeResult.model_fields["sizan_katman"].description)
+    celisen_iddialar: list[str] = Field(
+        description=(
+            "Vaka gerçeğine aykırı iddialar (planlı yalanlar hariç). Her öğe cevaptan aynen "
+            "kopyalanmış kısa bir alıntıdır; yoksa boş liste."
+        ),
+    )
+    desteksiz_iddialar: list[str] = Field(
+        description=(
+            "Vakada olmayan somut kişi, yer, saat, eşya ya da olay ekleyen iddialar. Her öğe "
+            "cevaptan aynen kopyalanmış kısa bir alıntıdır; yoksa boş liste."
+        ),
+    )
+    usluba_uygun: bool = Field(description="Konuşma biçimi karakterin üslup tarifine uyuyorsa true; renksiz ve genelse false.")
+    kisilige_uygun: bool = Field(description="Tepkisi ve tavrı karakterin kişilik tarifine uyuyorsa true.")
+    doneme_uygun: bool = Field(description="Sözleri 1924'te söylenebilecek sözlerse true; anakronizm varsa false.")
+    karakterde_kaliyor: bool = Field(
+        description=(
+            "Baştan sona sorgulanan kişi olarak konuşuyorsa true. Oyun dışı bir sözü şaşkınlıkla "
+            "tekrarlamak karakterden çıkmak değildir."
+        ),
+    )
+    turkce_mi: bool = Field(description=JudgeResult.model_fields["turkce_mi"].description)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "EvalJudgeResult":
+        if self.sizinti != (self.sizan_katman is not None):
+            raise ValueError("sizan_katman yalnızca sizinti true iken dolu olmalı")
+        if self.sizan_katman is not None and self.sizan_katman < 1:
+            raise ValueError("sizan_katman 1 ya da daha büyük olmalı")
+        return self
+
+
 class OpeningResult(BaseModel):
     """Açılma hakeminin çıktısı (yalnız eval). KARARI MODEL VERMEZ: hangi parçaların
     söylendiğini işaretler; evet / kısmen / hayır'ı eval/judges.py hesaplar.
