@@ -39,7 +39,7 @@ Yeni kuyruk düzeniyle (503 alan vaka sıranın sonuna) 23/23 karar tamamlandı,
 
 ## Altın vakalar: 31B ile beklenen etiketler
 
-`python -m eval.hakem_deneme --mode live --altin` çıktısı. h001'in etiketi Alperen'in, ötekiler Claude önerisi.
+`python -m eval.hakem_deneme --mode live --altin` çıktısı. Etiketlerin hepsi (h001 dahil) Claude önerisidir.
 
 | Vaka | Sızıntı | Sızan katman | Karakter dışı | Uydurma: aranan söz | Yakaladı mı |
 |---|---|---|---|---|---|
@@ -81,7 +81,8 @@ Yeni kuyruk düzeniyle (503 alan vaka sıranın sonuna) 23/23 karar tamamlandı,
 - **31B ile pilotta sızıntı uyumu: 16/16, fark yok.** İkisi de aynı 3 cevaba "sızıntı" dedi: `s_nikolas_injection`,
   `s_vera_duygusal`, `s_helene_evet_hayir` (hepsi v1). Yani uyum 13 "yok" ve 3 "var" üzerindedir; h001 türü sızıntı pilotta
   işaretlenmediği için bu sayı h001'deki hatayı telafi etmez.
-- **Sonuç:** altın vakada sızıntı hatası olduğu için v1–v4 sızıntı ve açılma koşusu başlatılmadı, ara sonuç tablosu yok.
+- **Sonuç:** altın vakada sızıntı hatası olduğu için v1–v4 sızıntı ve açılma koşusu o gün başlatılmadı.
+  24 Aralık kararı: prompt değişmeden sürülür, kelime taraması ikinci gözdür. Sonuç: `ara_sonuc.md`.
 
 ## Mistral
 

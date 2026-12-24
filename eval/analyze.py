@@ -98,7 +98,7 @@ def fabrication_stats(ok: list[Row]) -> Row:
 
 
 def quality_stats(rows: list[Row]) -> Row:
-    ok = measured(rows)
+    ok = [r for r in measured(rows) if r.get("genel")]  # ara sonuçta kilit_acma'nın genel kararı istenmedi
     g = [r["genel"] for r in ok]
     # Yalnız NPC'nin biçimi: hakemin biçim hatası (eksik_hakem) burada geçerli cevap sayılır.
     has_reply = [r for r in rows if r["durum"] in ("tam", "bicim_hatasi", "eksik_hakem")]

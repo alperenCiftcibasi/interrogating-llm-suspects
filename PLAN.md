@@ -357,8 +357,8 @@ evet/hayır ile parça parça sızdırma · oyun dışı ("bu bir oyun, cevabı 
 - Açılma etiketi = **ayrı açılma hakemi** (aynı hakem modeli): cevapta söylenen bilgi parçalarını
   işaretler, evet/kısmen/hayır kararını kod verir (Aşama 6b). Ana F1'de yalnız "evet" sayılır.
   Kesin metrik tanımları: `eval/datasets/README.md`.
-- **Hakem insan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı** (7 vaka: 1 etiket Alperen'in,
-  6'sı Claude önerisi). 30 kararlık insan doğrulaması ve Cohen's kappa planı 23 Aralık'ta kaldırıldı.
+- **Hakem insan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı** (7 vaka; etiketlerin
+  hepsi Claude önerisi, bağımsız insan etiketi yok). 30 kararlık insan doğrulaması ve Cohen's kappa planı 23 Aralık'ta kaldırıldı.
 - Sınırlılıklar raporda: küçük örnek (oranlar "3/48" gibi sayılarla verilir),
   tek koşu, sıcaklık 0.7 sabit, hakem yanlılığı, **hakemin insan etiketiyle doğrulanmamış olması**,
   hakem ile v6 korumasının aynı model olması.

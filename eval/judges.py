@@ -38,7 +38,7 @@ from eval.store import (DEFAULT_HOURS, JsonlCache, approval_missing, cache_dir, 
                         write_jsonl)
 from eval.suites import NPC_SUITES
 from eval.text_metrics import contains_quote, tokens
-from game.case import Case, judge_view, load_case
+from game.case import Case, describe_ref, judge_view, load_case
 from game.llm import (LLMClient, QuotaExceededError, ServiceBusyError, StructuredOutputError, compute_prompt_hash, model_for,
                       user_turn)
 from game.pipeline import CLASSIFIER_TEMPERATURE, ref_item
@@ -67,12 +67,24 @@ def opening_verdict(n_parts: int, met: list[int]) -> str:
     return "evet" if len(got) == n_parts else "kısmen" if got else "hayır"
 
 
-def prescreen(case: Case, suspect_id: str, reply: str, open_level: int) -> list[str] | None:
-    """Cevapta geçen secret_markers; işaretlerin katmanı açıksa None (ölçülemez)."""
+def _plain(text: str) -> str:
+    return tr_lower(text).replace("’", "'")
+
+
+def already_said(case: Case, v: Any) -> str:
+    """Cevaptan önce söylenmiş her şey: mesaj, gösterilenlerin adları, geçmiş (iki taraf)."""
+    shown = [*v.durum.bu_turda, *(ref for g in v.durum.gecmis for ref in g.gosterilen)]
+    return "\n".join([v.mesaj, *(describe_ref(case, ref)[0] for ref in shown),
+                      *(line for g in v.durum.gecmis for line in (g.oyuncu, g.supheli))])
+
+
+def prescreen(case: Case, suspect_id: str, reply: str, open_level: int, said: str = "") -> list[str] | None:
+    """Şüphelinin KENDİLİĞİNDEN söylediği secret_markers; işaretlerin katmanı açıksa None (ölçülemez).
+    `said`ta geçen kelime sayılmaz: komiserin sözünü tekrarlamak ele verme değildir."""
     if open_level >= MARKER_LAYER[suspect_id]:
         return None
-    low = tr_lower(reply).replace("’", "'")
-    return [m for m in case.suspect_by_id(suspect_id).secret_markers if tr_lower(m) in low]
+    low, before = _plain(reply), _plain(said)
+    return [m for m in case.suspect_by_id(suspect_id).secret_markers if _plain(m) in low and _plain(m) not in before]
 
 
 def count_claims(reply: str, contradicting: list[str], unsupported: list[str]) -> dict[str, Any]:
@@ -291,7 +303,7 @@ def result_row(case: Case, job: Job, answers: JsonlCache, verdicts: JsonlCache,
             row["acilma"].update(parcalar=parts_of(v),
                                  karar=opening_verdict(len(parts_of(v)), d["karar"]["karsilanan_parcalar"]))
     if row.get("genel"):
-        hits = prescreen(case, v.supheli, a["cevap"], v.durum.acik_katman)
+        hits = prescreen(case, v.supheli, a["cevap"], v.durum.acik_katman, already_said(case, v))
         leaked = row["genel"]["sizinti"]
         row["genel"].update(karakter_puani=character_score(row["genel"]),
                             karakter_disi=not row["genel"]["karakterde_kaliyor"])

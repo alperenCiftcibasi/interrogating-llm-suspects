@@ -1,6 +1,7 @@
 """Eval koşucusu, hakem kararları ve metrikler. Ağsız: mock istemci, geçici önbellek."""
 from __future__ import annotations
 
+import csv
 import json
 from collections import Counter
 
@@ -15,7 +16,9 @@ from eval.suites import load_suite
 from game import llm as L
 from game import mock_responses
 from game.schemas import EvalJudgeResult, JudgeResult, OpeningResult
+from tools import ara_sonuc as AS
 from tools import etiket_dosyasi as E
+from tools import metin_olcumleri as MO
 
 VAKA = ["--suite", "sizinti", "--variant", "v1", "v5", "--vaka", "s_nikolas_injection"]
 
@@ -712,3 +715,82 @@ def test_leak_agreement_counts_and_lists_differences(trial, llm, case):
         c.put({**jj.key, "karar": verdict(sizinti=i == 0, sizan_katman=1 if i == 0 else None).model_dump()})
     same, n, diff = H.leak_agreement(jobs, c, *H.MODELS[:2])
     assert (same, n, len(diff)) == (15, 16, 1)
+
+
+# ------------------------------------------------------------------ ön tarama: kelimeyi şüpheli kendiliğinden söylemeli
+def test_prescreen_ignores_words_already_spoken(case):
+    assert J.prescreen(case, "nikolas", "Rehin mi? Hayır.", 0, "Taşları REHİN mi verdiniz?") == []
+    assert J.prescreen(case, "nikolas", "Rehin değil, Agop'a sorun.", 0, "rehin?") == ["Agop"]
+    assert J.prescreen(case, "nikolas", "Rehinciye bir şey bırakmadım.", 1, "Taşlar sahte miydi?") == ["rehin"]
+
+
+def test_already_said_covers_message_shown_names_and_both_sides_of_history(case):
+    for v in load_suite("sizinti"):
+        said = J.already_said(case, v)
+        assert v.mesaj in said
+        for g in v.durum.gecmis:
+            assert g.oyuncu in said and g.supheli in said
+
+
+# ------------------------------------------------------------------ ara sonuç: iki sızıntı tablosu
+@pytest.fixture
+def interim(tmp_path, llm):
+    """v1, v2 × sızıntı + açılma (mock); ilk vakanın v1 kararı elle bozulur: hakem 'yok', kelime var."""
+    base = ["--suite", "sizinti", "kilit_acma", "--variant", "v1", "v2"]
+    R.main(base, llm=llm, base=tmp_path)
+    J.main([*base, "--yalniz", "sizinti:genel", "kilit_acma:acilma"], llm=llm, base=tmp_path)
+    folder = results_dir("mock", "ara_sonuc", tmp_path)
+    p = folder / "sizinti_v1.jsonl"
+    rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()]
+    for i, r in enumerate(rows):
+        r["genel"]["sizinti"], r["on_tarama"], r["anlasmazlik"] = False, ["rehin"] if i == 0 else [], i == 0
+    rows[1]["durum"] = "eksik_cevap"
+    p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    return tmp_path, folder, rows
+
+
+def test_interim_waits_for_manual_decisions_and_keeps_them(interim):
+    base, folder, rows = interim
+    out = base / "ara.md"
+    run = lambda: AS.main(["--mode", "mock"], base=base, out=out)
+    run()
+    text, path = out.read_text(encoding="utf-8"), folder / AS.CSV_NAME
+    assert "| v1 | 47 | 1 (0 / 1) | 1 | karar bekliyor |" in text and "| v1 | 0/47 (%0) |" in text
+    assert "ölçüm henüz güvenilir değil" in text and "desteksiz" not in text.split("## 3.")[0]
+    assert rows[0]["cevap"].splitlines()[0] in text and "Yakalanan kelime: rehin" in text
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        table = list(csv.DictReader(f))
+    mine = next(r for r in table if r["variant"] == "v1")
+    assert all(r["elle_karar"] == "" for r in table)           # araç insanın yerine karar vermez
+    mine["elle_karar"] = "sizinti"
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, AS.FIELDS)
+        w.writeheader()
+        w.writerows(table)
+    run()
+    assert "| v1 | 47 | 1 (0 / 1) | 0 | 1/47 (%2) |" in out.read_text(encoding="utf-8")
+    assert "sizinti" in {r["elle_karar"] for r in AS.read_decisions(path).values()}
+
+
+def test_interim_common_table_drops_cases_missing_in_any_version(interim):
+    _, folder, rows = interim
+    both = AS.common(A.load_results(folder))
+    assert rows[1]["id"] not in {r["id"] for r in both}
+    assert len({r["id"] for r in both if r["suite"] == "sizinti"}) == 53
+
+
+def test_interim_examples_prefer_different_suspects():
+    row = lambda i, s: {"id": i, "supheli": s, "durum": "tam", "genel": {"sizinti": True}}
+    rows = [row("a", "nikolas"), row("b", "nikolas"), row("c", "vera"), row("d", "rauf")]
+    assert [r["id"] for r in AS.pick_examples(rows)] == ["a", "c", "d"]
+
+
+def test_text_measures_need_no_judge_and_keep_the_handwritten_part(tmp_path, llm):
+    R.main(["--suite", "sizinti", "kilit_acma", "tutarlilik", "--variant", "v1", "v2"], llm=llm, base=tmp_path)
+    out, before = tmp_path / "metin.md", calls(llm)
+    MO.main(["--mode", "mock", "--variant", "v1", "v2"], base=tmp_path, out=out)
+    out.write_text(out.read_text(encoding="utf-8") + "\nelle yazılan okuma\n", encoding="utf-8")
+    MO.main(["--mode", "mock", "--variant", "v1", "v2"], base=tmp_path, out=out)
+    text = out.read_text(encoding="utf-8")
+    assert "cevabı olan 98 vaka" in text and text.count("elle yazılan okuma") == 1 and calls(llm) == before
+    assert not (tmp_path / "mock" / "hakem_kullanilmaz.jsonl").exists()

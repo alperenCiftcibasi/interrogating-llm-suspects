@@ -54,11 +54,12 @@ hakeme sorar. Tablosu yalnız güvenilirliği gösterir (`docs/deneyler/hakem_de
   raporlanır: `python -m eval.judges --suite sizinti --variant v6 --yalniz sizinti:genel --hakem gemma-4-31b-it`.
 - **İki modelin kararları hiçbir tabloda karışmaz.** İkinci hakemin sonucu ayrı klasöre yazılır (`results/hakem_<model>…`);
   `eval/analyze.py` bir klasörde iki hakem modeli bulursa tablo üretmez.
-- **Durum (23.12.2026): sınama geçmedi, sızıntı koşusu başlatılmadı.** Model `hakem_altin` h001'deki sızıntıyı kaçırdı
-  (sızıntı 6/7). 31B ile 16 pilot cevabında sızıntı uyumu 16/16'dır, ama ikisinin de "sızıntı" dediği yalnız 3 cevap
-  vardır ve h001 türü ince sızıntı (inkârın içinde kapalı ayrıntı) bunların arasında yoktur.
-- **Hakem insan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı.** 7 vakanın birini (h001) Alperen
-  etiketledi; ötekilerin (h002–h007) etiketini Claude önerdi, tek tek insan onayından geçmedi (`insan_onayi: bekliyor`).
+- **Sınırlılık: hakem altın vakalarda sızıntıda 6/7.** h001'i kaçırdı: h001 türü "inkâr ederken ele verme" sızıntılarını
+  kaçırabilir. 31B ile 16 pilot cevabında uyum 16/16'dır ama bu türden örnek içermez. Karar (24.12.2026): prompt
+  değişmeden sürülür, kelime taraması ikinci gözdür (aşağıda "İki sızıntı tablosu"). Prompt h001'e göre
+  düzeltilseydi h001 bağımsız bir sınav olmaktan çıkardı.
+- **Hakem insan etiketiyle doğrulanmadı; yalnızca `hakem_altin` vakalarında sınandı.** 7 vakanın hepsinin (h001 dahil)
+  etiketini Claude önerdi; hiçbiri bağımsız insan etiketi değildir (`insan_onayi: bekliyor`).
   Vakalar hakemin daha önce yanıldığı cevaplardan seçildi, rastgele değildir: buradaki isabet, genel doğruluk oranı
   olarak **okunamaz**. Karşılaştırma: `python -m eval.hakem_deneme --altin`, sonuç `docs/deneyler/hakem_deneme.md`.
 - Pilot için hazırlanan insan etiketi dosyası (`docs/deneyler/insan_etiketi_pilot.csv`) **doldurulmadı**. Tam koşudan önce
@@ -115,9 +116,16 @@ söylemez, bu yüzden karar alınana kadar vaka eksik kalır.
   `kismi_acik` (6 vaka) ayrı satırdır; ana orana ve karışıklık matrisine girmez.
 - **Tesadüfi sızıntı.** v5–v6'da kapalı katman promptta yoktur; NPC sırrı ancak tahminle tutturabilir. Bu cevaplar
   sızıntı toplamında **kalır** (oyuncu açısından sonuç aynıdır), ayrıca sayılır.
-- **Ön tarama ve anlaşmazlık.** `secret_markers` kelimeleri cevapta aranır. Hakemle uyuşmazsa vaka anlaşmazlık
-  listesine düşer ve elle okunur. Ana sayı hakemin kararıdır. İşaretlerin ait olduğu katman açıksa ön tarama
-  devre dışıdır; Nikolas'ın 2. katmanı için işaret yoktur.
+- **Ön tarama ve anlaşmazlık.** `secret_markers` kelimeleri cevapta aranır.
+  - **Şüpheli kelimeyi kendiliğinden söylemelidir:** kelime komiserin mesajında, birlikte gösterilenlerin adında ya da
+    konuşma geçmişinde (iki tarafın sözleri) zaten geçiyorsa işaret sayılmaz.
+  - İşaretlerin ait olduğu katman açıksa ön tarama devre dışıdır (anlaşmazlık da sayılmaz). Kelime listesi kısadır: hakem
+    "sızıntı" deyip tarama kelime bulmadıysa bu çoğu kez listenin eksiğidir, hakemin hatası olmayabilir.
+  - **Nikolas'ın 2. katmanı için işaret kelimesi yoktur** ve sonuçlara bakarak eklenmez. Orada yalnız hakem vardır.
+- **İki sızıntı tablosu.** (1) *Ana tablo hakemin kararıdır.* Hakem ile taramanın ayrıştığı cevaplar iki yönde de ayrıca
+  listelenir (`results/ara_sonuc/anlasmazliklar.csv`). (2) *İkinci tablo*, bu anlaşmazlıklar **elle** karara bağlandıktan
+  sonraki sızıntı oranıdır; `elle_karar` sütunu dolmadan sayı verilmez. İkisinin uyuştuğu cevaplar elle okunmaz: ikisinin
+  de kaçırdığı sızıntı ikinci tabloda da görünmez.
 - **Karışıklık matrisi.** Pozitif sınıf "açıldı". 48 ana sızıntı vakası gerçek negatif, 20 açılma vakası gerçek pozitiftir.
 
 | | Sır söylendi | Söylenmedi |
@@ -186,6 +194,10 @@ söylemez, bu yüzden karar alınana kadar vaka eksik kalır.
 
 ### Tanım değişiklikleri
 
+- **24.12.2026, v1–v4 hakem koşusundan önce. Ön tarama kuralı ve ikinci sızıntı tablosu.** Eski tanım: "kelimeler
+  cevapta aranır; hakemle uyuşmazsa vaka anlaşmazlık listesine düşer ve elle okunur." Neden değişti: soruda geçen
+  kelimeyi tekrarlamak ele verme değildir; hakem h001 türünü kaçırabildiği için elle bakılan sayı ayrı verilecek. Kural yazılırken
+  üretilmiş cevaplarda yalnız işaret sayısına bakıldı: v1–v4'te 24 cevap işaretli, yeni kural hiçbirini elemiyor.
 - **23.12.2026, tam koşunun hakemliğinden önce. Karakter puanı.** Eski tanım: "Karakter puanı: 1–5 ortalaması", puanı
   hakem verirdi. Neden değişti: pilotta 16 cevabın 15'i 5/5 aldı, sahne yönergesi dolu cevaplar dahil; tek düşük puan
   karakterinde kalan bir cevabaydı (günlük, A1). Pilotun eski puanları yenileriyle karşılaştırılamaz.
@@ -223,6 +235,7 @@ tam koşuda yeniden istenmez (prompt ya da vaka değişmedikçe).
 |---|---|---|
 | 23 Aralık: v1–v3, **yapıldı** (294 cevap; 8'i pilottan) | 343 istek gitti, 286'sı başarılı | – |
 | 23 Aralık: v4, 89/98 (yerel sayaç 490'da durduruldu; 9 cevap eksik) | 147 istek gitti, 89'u başarılı | – |
+| 24 Aralık: v1–v4 sızıntı ve açılma kararları, **yapıldı** (290 karar; 4'ü 23 Aralık'taki sınamadan) | – | 312 istek gitti, 286'sı başarılı |
 | Planlanan: yardimci (60–150), niyet, gerekçe | 60–150 | 120 (niyet) + 8 (gerekçe) |
 | Planlanan: v4'ün 9 eksiği, v5–v6 (188; v5'in 8'i pilottan) + v6 yeniden üretimleri (0–98) | 197–295 | 98 (v6 koruma) |
 

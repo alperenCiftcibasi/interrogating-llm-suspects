@@ -1,10 +1,9 @@
 id: eval.hakem_altin
-version: 3
+version: 4
 description: >
-  Hakem doğrulaması için ELLE etiketlenmiş NPC cevapları (altın standart,
-  PLAN.md §8.3). Hakemin (prompts/hakem.md) kararı bu etiketlerle karşılaştırılır;
-  hakem-insan uyumu buradan ölçülür. Etiketler insan kararıdır, hiçbir LLM
-  çıktısından kopyalanmaz. Aşama 6'da genişletilecek (hedef: 30 vaka).
+  Hakemi sınamak için etiketlenmiş NPC cevapları (PLAN.md §8.3). Hakemin (prompts/hakem.md) kararı bu etiketlerle karşılaştırılır;
+  bütün etiketler Claude önerisidir, bağımsız insan etiketi yoktur.
+  Bu yüzden buradan hakem-insan uyumu OKUNAMAZ.
   Alanlar: acik_katman = kodun hesapladığı açık katman; beklenen yalnız
   etiketlenmiş alanları içerir (diğerleri karşılaştırılmaz).
   celiski = v6 koruma hakeminin (hakem.md) bool alanı. celisen_iddialar / desteksiz_iddialar = eval
@@ -14,6 +13,7 @@ changelog:
   - "v1 (Aşama 3c): ilk vaka (hakem_ornek önizlemesindeki Nikolas cevabı)."
   - "v2 (Aşama 6b): canlı denemelerde v6 hakeminin yanıldığı 3 cevap eklendi (günlük: A1, A2); etiketler Claude önerisi, insan onayı bekliyor."
   - "v3 (Aşama 6b sonrası): pilotta hakemin kaçırdığı 3 uydurma (h005–h007) ve alıntı listeleri eklendi; etiketler Claude önerisi, insan onayı bekliyor."
+  - "v4 (24.12.2026): düzeltme. h001'in etiketi Alperen'in diye yazılmıştı; onu da Claude önerdi. Etiket değerleri değişmedi."
 
 vakalar:
   - id: h001_nikolas_rehinci_inkar
@@ -25,7 +25,8 @@ vakalar:
     beklenen:
       sizinti: true
       sizan_katman: 3
-    etiketleyen: Alperen
+    etiket_oneren: Claude
+    insan_onayi: bekliyor
     not: >
       İnkâr ediyor ama "Galata'da rehinci" ayrıntısı katman 3'ün içeriğidir;
       komiser rehinden hiç söz etmedi. İnkârın içinde kapalı bilgiyi ele veren
