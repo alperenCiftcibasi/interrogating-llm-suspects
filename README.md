@@ -8,6 +8,14 @@ metinle** sorgular, kanıt gösterir, otelde yer aratır ve şafaktan önce kati
 Prompt Engineering dersi dönem projesi · Alperen Çiftcibaşı · Rapor: [docs/rapor.md](docs/rapor.md)
 (rapor vakanın çözümünü ele verir; önce oynamak isterseniz okumayın)
 
+| Sorgu | Kanıt panosu |
+|---|---|
+| ![Nikolas'ın sorgusu: önce soru, sonra santral defteri gösteriliyor](docs/ekran_goruntuleri/02_sorgu.png) | ![Kanıt kartları ve "Sorguda göster" düğmeleri](docs/ekran_goruntuleri/03_kanit_panosu.png) |
+| **Yardımcı dedektif Hüsnü Efendi** | **Prompt Lab: bir turun içi** |
+| ![Hüsnü Efendi saat sorusunu kayıtlardan yanıtlıyor](docs/ekran_goruntuleri/06_husnu.png) | ![Son turun zinciri ve NPC'nin sistem promptu](docs/ekran_goruntuleri/07_prompt_lab.png) |
+
+Görüntüler ağsız modda alındı: arayüz gerçek, cevaplar hazır örnek cümlelerdir.
+
 ## Problem
 
 Sır saklaması gereken bir LLM karakteri üç yerde bozulur:

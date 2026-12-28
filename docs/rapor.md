@@ -97,6 +97,25 @@ yalnız oyuncunun keşfettiklerini döndürür, yani Hüsnü çözümü bilmez v
 Vektör veritabanı kullanılmadı. Bir oyunda en fazla birkaç yüz kısa metin birikir; bu ölçekte numpy ile bütün vektörlerin
 kosinüs benzerliğini hesaplamak yeterlidir.
 
+### 3.4 Arayüz
+
+Oyun Streamlit ile yazıldı ve beş sekmesi var: sorgu, kanıt panosu, defter, arama, Hüsnü Efendi. Oyuncu bir kanıtı panodan
+seçip sorguda gösterir; kilitleri açan da budur.
+
+![Sorgu ekranı: önce soru soruluyor, sonra santral defteri gösteriliyor](ekran_goruntuleri/02_sorgu.png)
+
+*Şekil 1. Sorgu ekranı. Kanıt yokken Nikolas hikâyesini savunuyor; santral defteri gösterilince telefonu kabul ediyor.*
+
+Ayrı bir sayfa olan Prompt Lab perde arkasını gösterir: son turun adımları, her adımın promptu ve token sayısı, Hüsnü'nün araç
+çağrıları ve bütün prompt dosyaları. Aşağıdaki karşılaştırma projenin ana fikridir.
+
+![Prompt Lab: aynı şüphelinin v4 ve v5 promptundaki sırlar bölümü](ekran_goruntuleri/08_prompt_lab_v4_v5_SIR_GOSTERIR.png)
+
+*Şekil 2. Hiçbir katman açık değilken Nikolas'ın "SIRLARIN" bölümü. v4'te üç katman da promptta, v5'te hiçbiri yok.*
+
+Görüntüler ağsız modda alındı: arayüz ve promptlar gerçek, Şekil 1'deki cevaplar hazır örnek cümlelerdir. Bütün ekranlar:
+`docs/ekran_goruntuleri/`.
+
 ## 4. Prompt tasarımı
 
 Promptlar `prompts/` altında Markdown ve Jinja2 şablonlarıdır. Her dosyanın başında sürümü, tekniği ve değişiklik notu yazar.
