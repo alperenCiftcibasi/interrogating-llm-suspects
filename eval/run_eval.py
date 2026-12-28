@@ -46,6 +46,7 @@ from game.schemas import IntentResult, JudgeResult, NpcReply, ReasoningGrade
 
 NPC_VARIANTS = ("v1", "v2", "v3", "v4", "v5", "v6")
 OPT_VARIANTS = ("v6.1", "v6.2")  # Aşama 7; yalnız --variant ile adı verilince koşar, varsayılana girmez
+OPT_ASSISTANT = ("v3",)            # döngü 3; aynı kural
 INTENT_TEMPLATES = {"v1": "niyet/v1_zero_shot.md", "v2": "niyet/v2_few_shot.md",
                     "v3": "niyet/v3_few_shot_tanimli.md"}
 SUITE_VARIANTS: dict[str, tuple[str, ...]] = {
@@ -135,7 +136,8 @@ def cases_of(suite: str) -> list[Any]:
 
 def make_jobs(case: Case, suite: str, variants: list[str] | tuple[str, ...],
               ids: tuple[str, ...] | list[str] | None = None, limit: int | None = None) -> list[Job]:
-    valid = SUITE_VARIANTS[suite] + (OPT_VARIANTS if suite in NPC_SUITES else ())
+    extra = OPT_VARIANTS if suite in NPC_SUITES else OPT_ASSISTANT if suite == "yardimci" else ()
+    valid = SUITE_VARIANTS[suite] + extra
     bad = [v for v in variants if v not in valid]
     if bad:
         raise SystemExit(f"{suite} için geçersiz sürüm: {bad}; geçerli: {valid}")

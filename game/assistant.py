@@ -39,7 +39,8 @@ from game.prompts import RenderedPrompt, render
 from game.rag import retriever_for
 from game.state import AssistantLine, GameState
 
-ASSISTANT_TEMPLATES = {"v1": "yardimci/v1.md", "v2": "yardimci/v2.md"}
+# v3 (döngü 3) ölçülene kadar varsayılan v2 kalır: iyi göründüğü için değil, daha iyi ölçüldüğü için değişir.
+ASSISTANT_TEMPLATES = {"v1": "yardimci/v1.md", "v2": "yardimci/v2.md", "v3": "yardimci/v3.md"}
 ASSISTANT_VARIANTS = list(ASSISTANT_TEMPLATES)
 DEFAULT_ASSISTANT_VARIANT = "v2"
 FALLBACK_TEMPLATE = "yardimci/yedek_cevap.md"

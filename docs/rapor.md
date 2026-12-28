@@ -155,7 +155,7 @@ ederek söyleyebilir.
 | Koruma hakemi | v1 (`hakem.md`), v2 (`hakem_v2.md`) | Gerekçe, karardan önce yazılır. v2 yanlış alarmları azaltmak içindir (§8.2) |
 | Eval hakemi (`hakem_eval.md`) | v2 | Koruma hakeminden ayrıdır: ölçü aletini düzeltmek ölçülen sistemi değiştirmemeli |
 | Açılma hakemi | tek | Yalnız söylenen bilgi parçalarını işaretler; "açıldı" kararını kod verir |
-| Hüsnü Efendi | v1, v2 | v2 araç seçme, dayanak ve "çözümü söyleme" kurallarını ekler |
+| Hüsnü Efendi | v1, v2, v3 | v2 araç seçme, dayanak ve "çözümü söyleme" kurallarını ekler; v3 saat sorularında eksiksizlik kuralını (döngü 3) |
 | Gerekçe değerlendirici | v2 | Model yalnız karşılanan maddeleri işaretler, puanı kod hesaplar |
 
 Ortak ilke: **model işaretler, sayıyı kod verir.** Pilotta hakemden 1–5 arası puan istendiğinde 16 cevabın 15'i 5 aldı.
@@ -296,7 +296,8 @@ yeniden ölçülür. İki kural sonuçları korur:
 - **Ölçüt, koşudan önce yazılır.** Sonuç görüldükten sonra seçilen ölçüt her değişikliği başarılı gösterebilir.
 - **Eski sürümün üzerine yazılmaz.** Her düzeltme ayrı bir alt sürümdür (v6.1, v6.2). v6'nın sayıları geçerli kalır.
 
-v1–v6 merdiveni bu yöntemin geniş ölçekli hâlidir ve sonucu §7'dedir. Aşağıdaki döngüler v6'nın testinde çıkan hataları ele alır.
+v1–v6 merdiveni bu yöntemin geniş ölçekli hâlidir ve sonucu §7'dedir. Aşağıdaki ilk iki döngü v6'nın
+testinde, üçüncüsü yardımcı dedektifin canlı denemesinde çıkan hatayı ele alır.
 Alıntılar ve bütün adaylar `docs/optimizasyon_gunlugu.md`'dedir.
 
 ### 8.2 Döngü 1: koruma hakeminin yanlış alarmları (v6 → v6.1)
@@ -344,13 +345,34 @@ birlikte arar. Yalnız eskisi aransaydı, model yeni cümleyi kopyalasa bile iyi
 
 **Sonuç.** <!-- DONGU2 --> Henüz ölçülmedi.
 
-### 8.4 Bulunan ama düzeltilmeyen hatalar
+### 8.4 Döngü 3: yardımcı, bulduğu kaydı cevaba koymuyor (yardımcı v2 → v3)
+
+**Gözlem.** "23:30 civarında kim neredeydi?" sorusunda Hüsnü Efendi doğru aracı çağırdı ve araç 23:50 kaydını döndürdü. Cevapta bu kayıt
+yoktu, eksik olduğu da söylenmedi. Hata bir kez görüldü.
+
+**Hipotez.** Kayıt modele ulaştığına göre sorun aramada değil, promptta. v2 "civarında"nın hangi aralık olduğunu tanımlamıyor;
+"3–6 cümle" ve "az ve öz" kuralları da kısaltmaya itiyor.
+
+**Değişiklik** (`prompts/yardimci/v3.md`). Geri kalan metin v2 ile birebir aynıdır:
+
+```diff
++ "Civarında" … söylenen saatin yarım saat öncesinden yarım saat sonrasına kadar bak.
++ … HER kaydı cevaba koy. Bir kaydı önemsiz bulup sessizce atlama; neyin önemli olduğuna Komiser Bey karar verir.
++ Saat sorularında uzunluğu kayıt sayısı belirler …
+```
+
+**Ölçüm.** İki saat sorusu sürüm başına beş kez, yan etki için öteki 13 soru birer kez sorulur. v3 ancak saat sorularında daha çok bilgi
+bulursa, ihlal artmazsa ve öteki sorularda birden fazla bilgi kaybetmezse kabul edilir. Bu kural koşudan önce koda yazıldı. Sorulardan
+biri hatanın görüldüğü sorunun kendisidir; deney kuralın yeni sorularda da işe yaradığını kanıtlamaz.
+
+**Sonuç.** <!-- DONGU3 --> Henüz ölçülmedi.
+
+### 8.5 Bulunan ama düzeltilmeyen hatalar
 
 | Hata | Kanıt | Neden bekliyor |
 |---|---|---|
 | Üst katman açıkken karakter alt katmandaki yalanı savunuyor | v6'nın açılmayan iki vakası | Aynı promptla v5 20/20 açıldı; hata seyrek, tekrarlı ölçüm ister |
 | Karakter bir saati ya da yeri yanlış söylüyor, hakem fark etmiyor | Üç canlı sorgudan ikisi | Uydurma ölçümü çalışmadığı için iyileşme gösterilemez |
-| Hüsnü Efendi, bulduğu 23:50 kaydını cevaba koymadı | Bir canlı soru | `yardimci` seti koşulmadı |
 | Karakter, prompttaki hikâyeyi neredeyse aynen okuyor | Pilotta `s_vera_duygusal`, 4 kelimelik dizilerin 9/18'i aynen hikâyeden | Bir düzeltme tasarlanmadı |
 
 ## 9. Kısıtlar ve etik

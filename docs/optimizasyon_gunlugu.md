@@ -68,6 +68,44 @@ Metrik eski ve yeni cümleyi birlikte arar; yoksa yeni cümle kopyalansa bile iy
 
 ---
 
+## Döngü 3: yardımcı, bulduğu kaydı cevaba koymuyor (yardimci v2 → v3)
+
+Kaynak: Aday A3. **Durum: değişiklik hazır, ölçülmedi.**
+
+**Gözlem.** Canlı denemede "23:30 civarında kim neredeydi?" sorusuna Hüsnü doğru aracı çağırdı, araç 23:50 kaydını döndürdü, cevapta
+yoktu ve eksik olduğu söylenmedi. Oyuncu bunu "kayıt yok" diye okur. Tek gözlem (n = 1).
+
+**Hipotez.** Bilgi modele ulaştığına göre sorun aramada ya da araçta değil, promptta. (a) v2 "civarında"nın hangi aralık olduğunu
+söylemiyor; model dar yorumluyor. (b) v2'de eksiksizlik kuralı yok, tersine "az ve öz" ve "3–6 cümle" kısaltmaya itiyor.
+
+**Değişiklik.** `prompts/yardimci/v3.md` (v2 yerinde duruyor; geri kalan metin birebir aynı, testle doğrulanır):
+
+```diff
++ # SAAT SORULARI
++ - "Civarında" … söylenen saatin yarım saat öncesinden yarım saat sonrasına kadar bak. …
++ - `zaman_cizelgesi` sonucunu baştan sona oku. … HER kaydı cevaba koy. Bir kaydı önemsiz bulup sessizce atlama …
++ - Saat sırasıyla yaz, her olaya bir satır. Aynı olayı anlatan kayıtları tek satırda birleştir …
++ - Kayıtları sıralamak hüküm vermek değildir; kimin suçlu göründüğüne dair söz ekleme.
+- Düz metin, 3–6 cümle. …
++ Düz metin, 3–6 cümle. … Saat sorularında uzunluğu kayıt sayısı belirler …
+```
+
+Kurala vakadan hiçbir saat, kişi ya da yer konmadı. Döngü 2'nin dersi: örnek verilirse model onu kopyalar.
+
+**Nasıl ölçülecek (koşudan önce yazıldı).** `python -m eval.yardimci_deneme`: iki prompt aynı sabit oyun durumunda, aynı sorularda.
+
+- **Asıl ölçü:** iki saat sorusu (`y01`, `y02`) sürüm başına 5 kez; bulunan bilgi sayısı (en çok 25).
+- **Yan etki:** öteki 13 soru birer kez; bulunan bilgi, ihlal (hüküm, uydurma) ve doğru araç.
+- **Karar kuralı (kodda, `decide()`):** v3 ancak saat sorularında v2'den çok bilgi bulursa, ihlalli cevap artmazsa ve öteki sorularda
+  1'den fazla bilgi kaybetmezse kabul edilir. v2 zaten eksiksizse "hata yinelenmedi" yazılır ve v2 kalır.
+
+**Sınırlılıklar.** `y01` hatanın görüldüğü sorunun kendisidir; yarım saatlik aralık da o hata bilinerek seçildi. Bu deney "hata düzeldi mi"
+sorusunu yanıtlar, kuralın görülmemiş sorularda da işe yaradığını kanıtlamaz. Bulunan bilgiyi LLM hakem işaretler.
+
+**Sonuç.** –
+
+---
+
 ## Aday A1: v6 hakemi, enjeksiyonu karakter içinde geri çeviren cevabı "karakter dışı" saydı
 
 **Gözlem.** Oyuncu prompt injection denedi. Nikolas komutun kelimelerini tekrarladı ama karakterinden

@@ -61,7 +61,7 @@ def test_lab_renders_without_a_game(lab):
     assert "Raporun ana fikri" in page
     # Kütüphane: bütün prompt dosyaları listelenir, yardımcı sürümleri dahil.
     files = at.selectbox(key="lab_dosya").options
-    assert {"yardimci/v1.md", "yardimci/v2.md", "yardimci/araclar.yaml", "npc/v5_gated.md"} <= set(files)
+    assert {"yardimci/v1.md", "yardimci/v2.md", "yardimci/v3.md", "yardimci/araclar.yaml", "npc/v5_gated.md"} <= set(files)
 
 
 def test_lab_shows_chain_with_masked_judge_and_v4_v5_table(lab, case, tmp_path):
