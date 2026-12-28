@@ -32,15 +32,18 @@ from typing import Any
 
 from google.genai import types
 
-from game.assistant_tools import Knowledge, run_tool, tool_declarations, tool_spec
+from game.assistant_tools import (RANGE_TOOLS, RANGE_TOOLS_FILE, TOOLS, TOOLS_FILE, Knowledge, missing_entries, missing_note,
+                                  run_tool, tool_declarations, tool_spec)
 from game.llm import IST, LLMClient, LLMError, get_llm, model_turn, user_turn
 from game.pipeline import Step, _step
 from game.prompts import RenderedPrompt, render
 from game.rag import retriever_for
 from game.state import AssistantLine, GameState
 
-# v3 (döngü 3) ölçülene kadar varsayılan v2 kalır: iyi göründüğü için değil, daha iyi ölçüldüğü için değişir.
-ASSISTANT_TEMPLATES = {"v1": "yardimci/v1.md", "v2": "yardimci/v2.md", "v3": "yardimci/v3.md"}
+# v3 ve v4 (döngü 3) ölçülene kadar varsayılan v2 kalır: iyi göründüğü için değil, daha iyi ölçüldüğü için değişir.
+ASSISTANT_TEMPLATES = {"v1": "yardimci/v1.md", "v2": "yardimci/v2.md", "v3": "yardimci/v3.md",
+                       "v4": "yardimci/v4.md"}
+RANGE_VARIANTS = {"v4"}   # saat aralığını kodun seçtiği ve eksik kaydı kodun tamamladığı sürümler
 ASSISTANT_VARIANTS = list(ASSISTANT_TEMPLATES)
 DEFAULT_ASSISTANT_VARIANT = "v2"
 FALLBACK_TEMPLATE = "yardimci/yedek_cevap.md"
@@ -70,6 +73,8 @@ class AssistantResult:
     steps: list[Step] = field(default_factory=list)
     hit_limit: bool = False      # 4 araç turu doldu, araçsız son çağrıyla cevap istendi
     used_fallback: bool = False  # model metin vermedi → karakter içi yedek cevap
+    added: list[dict[str, Any]] = field(default_factory=list)  # v4: modelin atladığı, kodun eklediği kayıtlar
+    model_answer: str | None = None                            # ekleme yapıldıysa modelin kendi cevabı
 
     @property
     def sources(self) -> list[str]:
@@ -90,13 +95,27 @@ class AssistantResult:
         return d
 
 
+def tools_file(variant: str) -> str:
+    return RANGE_TOOLS_FILE if variant in RANGE_VARIANTS else TOOLS_FILE
+
+
+def complete_answer(res: AssistantResult) -> None:
+    """Kodun seçtiği aralıktaki her kayıt cevapta olsun. Modele yeniden sordurmuyoruz: ek çağrı demekti ve ikinci
+    cevap da atlayabilirdi. Eklenenler kaydedilir; böylece modelin kendi başarısı ayrıca ölçülebilir."""
+    picked = [e for c in res.tool_calls if "aralik" in c.result for e in c.result["olaylar"]]
+    res.added = missing_entries(res.answer, [e for i, e in enumerate(picked) if e not in picked[:i]])
+    if res.added:
+        res.model_answer = res.answer
+        res.answer = f"{res.answer}\n\n{missing_note(res.added)}"
+
+
 def assistant_prompt(k: Knowledge, variant: str = DEFAULT_ASSISTANT_VARIANT) -> RenderedPrompt:
     if variant not in ASSISTANT_TEMPLATES:
         raise ValueError(f"Bilinmeyen yardımcı sürümü: {variant}")
     return render(ASSISTANT_TEMPLATES[variant],
                   suspects=[{"id": s.id, "name": s.name, "title": s.title} for s in k.view.suspects],
                   evidence=[{"id": e.id, "name": e.name} for e in k.view.evidence],
-                  tools=tool_spec()["araclar"])
+                  tools=tool_spec(tools_file(variant))["araclar"])
 
 
 def history_contents(state: GameState, max_turns: int = HISTORY_TURNS) -> list[types.Content]:
@@ -116,7 +135,8 @@ def ask_assistant(state: GameState, question: str, llm: LLMClient | None = None,
     retriever = retriever or retriever_for(llm)
     k = Knowledge.from_state(state)
     prompt = assistant_prompt(k, variant)
-    tool = tool_declarations()
+    tool = tool_declarations(tools_file(variant))
+    registry = RANGE_TOOLS if variant in RANGE_VARIANTS else TOOLS
     contents: list[types.Content] = history_contents(state) + [user_turn(question)]
     res_obj = AssistantResult(question=question, variant=variant)
 
@@ -134,7 +154,7 @@ def ask_assistant(state: GameState, question: str, llm: LLMClient | None = None,
             parts = []
             for fc in res.function_calls:
                 t0 = time.perf_counter()
-                result, sources = run_tool(fc.name or "", dict(fc.args or {}), k, retriever)
+                result, sources = run_tool(fc.name or "", dict(fc.args or {}), k, retriever, registry)
                 stats = result.pop("_stats", None)
                 res_obj.tool_calls.append(ToolCall(round=rnd, name=fc.name or "", args=dict(fc.args or {}),
                                                    result=result, sources=sources, stats=stats,
@@ -151,8 +171,10 @@ def ask_assistant(state: GameState, question: str, llm: LLMClient | None = None,
         res_obj.used_fallback = True
         text = render(FALLBACK_TEMPLATE).text
     res_obj.answer = text
+    if not res_obj.used_fallback:
+        complete_answer(res_obj)
     if record:
-        state.assistant_chat.append(AssistantLine(question=question, answer=text, sources=res_obj.sources,
+        state.assistant_chat.append(AssistantLine(question=question, answer=res_obj.answer, sources=res_obj.sources,
                                                   after_turn=state.turn))
     _log(llm, res_obj)
     return res_obj

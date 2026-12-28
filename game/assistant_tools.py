@@ -26,6 +26,7 @@ from game.rag import TOP_K, Doc, tr_lower
 from game.state import GameState, TranscriptLine
 
 TOOLS_FILE = "yardimci/araclar.yaml"
+RANGE_TOOLS_FILE = "yardimci/araclar_v2.yaml"   # yardimci.v4: zaman_cizelgesi saat aralığı alır
 START_SOURCE = "Olay yeri"   # başlangıç kanıtlarının kaynağı
 VICTIM_SOURCE = "Olay özeti"
 
@@ -59,18 +60,18 @@ class Knowledge(BaseModel):
         return None
 
 
-def tool_spec() -> dict[str, Any]:
-    return load_yaml_prompt(TOOLS_FILE)
+def tool_spec(file: str = TOOLS_FILE) -> dict[str, Any]:
+    return load_yaml_prompt(file)
 
 
-def _msg(key: str) -> str:
-    return tool_spec()["mesajlar"][key]
+def _msg(key: str, file: str = TOOLS_FILE) -> str:
+    return tool_spec(file)["mesajlar"][key]
 
 
-def tool_declarations() -> types.Tool:
+def tool_declarations(file: str = TOOLS_FILE) -> types.Tool:
     decls = [types.FunctionDeclaration(name=a["ad"], description=" ".join(a["aciklama"].split()),
                                        parameters_json_schema=a["parametreler"])
-             for a in tool_spec()["araclar"]]
+             for a in tool_spec(file)["araclar"]]
     return types.Tool(function_declarations=decls)
 
 
@@ -216,6 +217,83 @@ def zaman_cizelgesi(k: Knowledge) -> Result:
     return {"olaylar": entries}, list(dict.fromkeys(e["kaynak"] for e in entries))
 
 
+# ---- saat aralığı (yardimci.v4). Hangi kaydın aralığa girdiğine model değil KOD karar verir.
+AROUND_MIN = 30     # "23:30 civarında": yarım saat önce ve sonra
+TOLERANCE_MIN = 5   # komiser aralık verdiyse uçlarda pay: tanıklar "sularında" der, dakika kesin değildir
+_GENERIC = {"madam", "prenses", "defter", "ifadesi"}  # birden çok kaynakta geçen, ayırt etmeyen kelimeler
+
+
+def _minutes(value: Any) -> int | None:
+    m = _TIME.fullmatch(value.strip()) if isinstance(value, str) else None
+    return night_minutes(int(m.group(1)), int(m.group(2))) if m else None
+
+
+def _span(entry: dict[str, Any]) -> tuple[int, int]:
+    mins = [_minutes(t) for t in entry["saatler"]]
+    return min(mins), max(mins)
+
+
+def _clock(minutes: int) -> str:
+    return f"{minutes // 60 % 24:02d}:{minutes % 60:02d}"
+
+
+def _full_texts(k: Knowledge) -> dict[tuple[str, str], str]:
+    """(kaynak, saatli cümle) → kaydın tamamı. zaman_cizelgesi yalnız saat geçen cümleyi alır; "00:05'te 411'e
+    çıktı." kaydının devamındaki "Vafiadis ölüydü" modele hiç ulaşmıyordu. Birden çok saatli cümlesi olan metin
+    (balo programı) bölünmüş kalır, yoksa bütün program her satırda yinelenirdi."""
+    texts = [(ev.description, ev.name) for ev in k.view.evidence]
+    texts += [(n.text, f"Defter: {n.source_name}") for n in k.view.notebook]
+    out = {}
+    for text, source in texts:
+        timed = extract_times(text, source)
+        if len(timed) == 1:
+            out[(source, timed[0]["metin"])] = " ".join(text.split())
+    return out
+
+
+def zaman_araligi(k: Knowledge, baslangic: str | None = None, bitis: str | None = None) -> Result:
+    """zaman_cizelgesi'nin aralık alan hâli. Model yalnız sorudaki saati yazar; "civarında"nın kaç dakika
+    ettiği, gece yarısını aşan sıralama ve hangi kaydın aralığa girdiği burada, deterministik hesaplanır."""
+    if not baslangic and not bitis:
+        return zaman_cizelgesi(k)
+    a, b = _minutes(baslangic or bitis), _minutes(bitis or baslangic)
+    if a is None or b is None:
+        return {"hata": _msg("gecersiz_saat", RANGE_TOOLS_FILE)}, []
+    pad = AROUND_MIN if a == b else TOLERANCE_MIN
+    lo, hi = min(a, b) - pad, max(a, b) + pad
+    rows = [e for e in zaman_cizelgesi(k)[0]["olaylar"] if _span(e)[0] <= hi and _span(e)[1] >= lo]
+    full = _full_texts(k)
+    rows = [{**e, "metin": full.get((e["kaynak"], e["metin"]), e["metin"])} for e in rows]
+    result: dict[str, Any] = {"aralik": f"{_clock(lo)}–{_clock(hi)}", "olaylar": rows, "adet": len(rows)}
+    if not rows:
+        result["not"] = _msg("aralikta_yok", RANGE_TOOLS_FILE)
+    return result, list(dict.fromkeys(e["kaynak"] for e in rows))
+
+
+def _mentions(sentence: str, entry: dict[str, Any]) -> bool:
+    """Cümle bu kaydı anıyor mu? Saatlerinden biri VE kaynağını ayırt eden bir kelime birlikte geçmeli.
+    Yalnız saate bakmak yetmez: "23:30–23:50 Charleston" cümlesi 23:50'deki tanığı anmış sayılırdı."""
+    times = {f"{int(h):02d}:{m}" for h, m in _TIME.findall(sentence)}
+    words = {w for w in re.findall(r"\w+", tr_lower(entry["kaynak"])) if len(w) > 3 and w not in _GENERIC}
+    return bool(times & set(entry["saatler"])) and any(w in tr_lower(sentence) for w in words)
+
+
+def missing_entries(answer: str, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Kodun seçtiği, cevapta anılmayan kayıtlar. Olay özeti sayılmaz: oyuncu onu oyunun başından beri
+    ekranda görüyor, eklemek cevabı uzatmaktan başka işe yaramaz. Kuşkuda kalırsa "anılmadı" der: aynı kaydın iki kez
+    görünmesi küçük bir kusur, hiç görünmemesi oyuncuyu yanlış yola sokan hatadır."""
+    units: list[str] = []
+    for line in filter(None, map(str.strip, answer.splitlines())):
+        # Liste satırı tek olaydır: saat başta, kaynak sonda durur. Düz paragraf ise birden çok olay anlatabilir.
+        units += [line] if line[0] in "-*•" or line[0].isdigit() else re.split(r"(?<=[.!?;])\s+", line)
+    return [e for e in entries if e["kaynak"] != VICTIM_SOURCE and not any(_mentions(u, e) for u in units)]
+
+
+def missing_note(entries: list[dict[str, Any]]) -> str:
+    lines = [f"- {'–'.join(e['saatler'])}: {e['metin']} ({e['kaynak']})" for e in entries]
+    return "\n".join([_msg("eksik_kayit_giris", RANGE_TOOLS_FILE), *lines])
+
+
 def kalan_arama_hakki(k: Knowledge) -> Result:
     locs = k.view.locations
     return ({"kalan_hak": k.search_left, "toplam_hak": k.view.search_limit,
@@ -231,15 +309,17 @@ TOOLS: dict[str, Callable[..., Result]] = {
     "zaman_cizelgesi": zaman_cizelgesi,
     "kalan_arama_hakki": kalan_arama_hakki,
 }
+RANGE_TOOLS = {**TOOLS, "zaman_cizelgesi": zaman_araligi}
 _NEEDS_RETRIEVER = {"ifadeleri_ara"}
 
 
-def run_tool(name: str, args: dict[str, Any] | None, k: Knowledge, retriever: Any) -> Result:
+def run_tool(name: str, args: dict[str, Any] | None, k: Knowledge, retriever: Any,
+             tools: dict[str, Callable[..., Result]] = TOOLS) -> Result:
     """Modelin istediği aracı çalıştırır. Bilinmeyen araç ya da hatalı argüman
     oyunu çökertmez: modele hata sonucu döner, model düzeltebilir (kural 5)."""
-    fn = TOOLS.get(name)
+    fn = tools.get(name)
     if fn is None:
-        return {"hata": _msg("bilinmeyen_arac"), "araclar": list(TOOLS)}, []
+        return {"hata": _msg("bilinmeyen_arac"), "araclar": list(tools)}, []
     args = dict(args or {})
     try:
         if name in _NEEDS_RETRIEVER:

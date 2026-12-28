@@ -241,6 +241,8 @@ def assistant_tab() -> None:
         st.caption("Bu cevapta araç çağrılmadı.")
     st.markdown("**Cevap**")
     st.markdown(r.answer)
+    if r.added:
+        st.caption(f"Modelin atladığı {len(r.added)} kaydı cevabın sonuna kod ekledi (yardımcı v4).")
     with st.expander("Model çağrıları (sistem promptu, konuşma, ham çıktı)"):
         if r.steps:
             code("Sistem promptu", r.steps[0].system, "markdown")

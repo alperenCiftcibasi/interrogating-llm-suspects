@@ -155,7 +155,7 @@ ederek söyleyebilir.
 | Koruma hakemi | v1 (`hakem.md`), v2 (`hakem_v2.md`) | Gerekçe, karardan önce yazılır. v2 yanlış alarmları azaltmak içindir (§8.2) |
 | Eval hakemi (`hakem_eval.md`) | v2 | Koruma hakeminden ayrıdır: ölçü aletini düzeltmek ölçülen sistemi değiştirmemeli |
 | Açılma hakemi | tek | Yalnız söylenen bilgi parçalarını işaretler; "açıldı" kararını kod verir |
-| Hüsnü Efendi | v1, v2, v3 | v2 araç seçme, dayanak ve "çözümü söyleme" kurallarını ekler; v3 saat sorularında eksiksizlik kuralını (döngü 3) |
+| Hüsnü Efendi | v1–v4 | v2 araç seçme, dayanak ve "çözümü söyleme" kurallarını ekler. Döngü 3 adayları: v3 eksiksizliği talimatla ister, v4 kodla sağlar |
 | Gerekçe değerlendirici | v2 | Model yalnız karşılanan maddeleri işaretler, puanı kod hesaplar |
 
 Ortak ilke: **model işaretler, sayıyı kod verir.** Pilotta hakemden 1–5 arası puan istendiğinde 16 cevabın 15'i 5 aldı.
@@ -345,7 +345,7 @@ birlikte arar. Yalnız eskisi aransaydı, model yeni cümleyi kopyalasa bile iyi
 
 **Sonuç.** <!-- DONGU2 --> Henüz ölçülmedi.
 
-### 8.4 Döngü 3: yardımcı, bulduğu kaydı cevaba koymuyor (yardımcı v2 → v3)
+### 8.4 Döngü 3: yardımcı, bulduğu kaydı cevaba koymuyor (yardımcı v2 → v3, v4)
 
 **Gözlem.** "23:30 civarında kim neredeydi?" sorusunda Hüsnü Efendi doğru aracı çağırdı ve araç 23:50 kaydını döndürdü. Cevapta bu kayıt
 yoktu, eksik olduğu da söylenmedi. Hata bir kez görüldü.
@@ -364,6 +364,10 @@ yoktu, eksik olduğu da söylenmedi. Hata bir kez görüldü.
 **Ölçüm.** İki saat sorusu sürüm başına beş kez, yan etki için öteki 13 soru birer kez sorulur. v3 ancak saat sorularında daha çok bilgi
 bulursa, ihlal artmazsa ve öteki sorularda birden fazla bilgi kaybetmezse kabul edilir. Bu kural koşudan önce koda yazıldı. Sorulardan
 biri hatanın görüldüğü sorunun kendisidir; deney kuralın yeni sorularda da işe yaradığını kanıtlamaz.
+
+**İkinci deneme: v4.** v3 aynı hatayı yalnız talimatla çözmeye çalışır. v4 eksiksizliği modelden alıp koda verir: model yalnız sorudaki saati
+araca yazar; hangi kaydın aralığa girdiğini kod seçer ve modelin cevapta anmadığı kaydı kod cevabın sonuna ekler. Bu, "kilitleri kod açar"
+kuralının (§3) aynısıdır. Kaydın cevapta bulunması v4'te kısmen kodun eseri olduğu için, kodun tamamladığı cevaplar ayrıca sayılır.
 
 **Sonuç.** <!-- DONGU3 --> Henüz ölçülmedi.
 

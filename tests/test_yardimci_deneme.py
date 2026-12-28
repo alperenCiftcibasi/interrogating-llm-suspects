@@ -1,6 +1,7 @@
 """Döngü 3 deney aracı ve yardimci.v3 promptu. Ağsız."""
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -9,11 +10,17 @@ from eval import yardimci_deneme as Y
 from eval.run_eval import SUITE_VARIANTS, make_jobs
 from eval.store import results_dir
 from eval.suites import assistant_state
+from google.genai import types
+
 from game import mock_responses
-from game.assistant import DEFAULT_ASSISTANT_VARIANT, assistant_prompt
-from game.assistant_tools import Knowledge
+
+import game.llm as L
+from game.assistant import DEFAULT_ASSISTANT_VARIANT, ask_assistant, assistant_prompt, tools_file
+from game.assistant_tools import (TOOLS_FILE, Knowledge, missing_entries, missing_note, run_tool, tool_declarations,
+                                  zaman_araligi, zaman_cizelgesi)
 from game.case import load_case
 from game.llm import LLMClient
+from game.state import GameState
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +38,7 @@ def rows(old, new, side_old=20, side_new=20, side_viol=(0, 0)):
     """5 tekrar × 2 saat sorusu, soru başına 2 bilgi; öteki 13 soruda toplam 20 bilgi."""
     def r(grup, cid, n, v, found, need, bad=0):
         return {"grup": grup, "id": cid, "tekrar": n, "variant": v, "bulunan": found, "gereken": need, "ihlal": bad,
-                "arac_dogru": True, "kelime": 50}
+                "arac_dogru": True, "kelime": 50, "eklenen": 0}
     out = []
     for v, total, side, bad in (("v2", old, side_old, side_viol[0]), ("v3", new, side_new, side_viol[1])):
         cells = [(c, n) for c in Y.TIME_CASES for n in range(1, Y.REPEATS + 1)]
@@ -89,7 +96,7 @@ def test_experiment_runs_in_two_steps_and_resumes(tmp_path, llm):
     assert n_calls("assistant") == asked and n_calls("eval_judge") == 46
     assert Y.main([], llm=llm, base=tmp_path) == 0      # ikinci koşu: her şey önbellekte
     assert n_calls("assistant") == asked and n_calls("eval_judge") == 46
-    text = (results_dir("mock", Y.LABEL, tmp_path) / "kararlar.csv").read_text(encoding="utf-8-sig")
+    text = (results_dir("mock", Y.LABEL, tmp_path) / "kararlar_v3.csv").read_text(encoding="utf-8-sig")
     assert text.startswith("grup,id,tekrar,variant") and "gerekce" in text
 
 
@@ -97,3 +104,109 @@ def test_plan_counts_judgements_of_answers_not_yet_written(tmp_path, llm, capsys
     Y.main(["--plan"], llm=llm, base=tmp_path)
     out = capsys.readouterr().out
     assert "92 çağrı" in out and "46 çağrı" in out
+
+
+# ------------------------------------------------------------------ v4: seçimi ve eksiksizliği kod yapar
+@pytest.fixture
+def k(case):
+    return Knowledge.from_state(assistant_state(case))
+
+
+def picked(k, *args):
+    return [(e["saat"], e["kaynak"].removeprefix("Defter: ")) for e in zaman_araligi(k, *args)[0]["olaylar"]]
+
+
+def test_single_hour_means_half_an_hour_each_way(k):
+    r = zaman_araligi(k, "23:30")[0]
+    assert r["aralik"] == "23:00–00:00" and ("23:50", "Rauf Nuri Bey") in picked(k, "23:30")
+    assert ("00:05", "Rauf Nuri Bey") not in picked(k, "23:30")
+
+
+def test_range_crosses_midnight_and_tolerates_approximate_times(k):
+    for args in (("23:50", "00:10"), ("23:55", "00:05"), ("23.55", "0:05")):
+        assert {("23:50", "Rauf Nuri Bey"), ("00:05", "Rauf Nuri Bey")} <= set(picked(k, *args))
+        assert ("23:15", "Prenses Vera Obolenskaya") not in picked(k, *args)
+
+
+def test_selected_records_come_whole(k):
+    """zaman_cizelgesi saatsiz devam cümlelerini kesiyordu: 00:05 kaydındaki ölüm modele hiç gitmiyordu."""
+    cut = json.dumps(zaman_cizelgesi(k)[0], ensure_ascii=False)
+    whole = json.dumps(zaman_araligi(k, "00:05")[0], ensure_ascii=False)
+    assert "Vafiadis ölüydü" not in cut and "Vafiadis ölüydü" in whole
+
+
+def test_bad_or_empty_hours_do_not_crash(k):
+    assert "hata" in zaman_araligi(k, "gece yarısı")[0] and "hata" in zaman_araligi(k, "25:99")[0]
+    assert zaman_araligi(k, "04:00")[0]["olaylar"] == [] and "not" in zaman_araligi(k, "04:00")[0]
+    assert zaman_araligi(k) == zaman_cizelgesi(k)
+
+
+def test_mention_needs_both_hour_and_source(k):
+    rows = zaman_araligi(k, "23:30")[0]["olaylar"]
+    left = lambda text: {(e["saat"], e["kaynak"]) for e in missing_entries(text, rows)}
+    rauf = ("23:50", "Defter: Rauf Nuri Bey")
+    assert rauf in left("23:30–23:50 arasında orkestra çaldı (Balo programı).")           # saat var, tanık yok
+    assert rauf in left("Rauf Bey senedini yakmış.")                                       # tanık var, saat yok
+    assert rauf not in left("Rauf Bey, 23.50 sularında Nikolas'ı merdivende görmüş.")      # etiketsiz ama açık
+    assert not any(src == "Olay özeti" for _, src in left(""))
+    # Liste satırında saat başta, kaynak sonda olabilir; düz paragrafta iki olay birbirine karışmamalı.
+    assert rauf not in left("- 23:50: Nikolas merdivendeydi. Manşetleri ıslaktı. (Defter: Rauf Nuri Bey)")
+    assert rauf in left("Orkestra 23:50'ye dek çaldı. Rauf Bey senedini yakmış.")
+
+
+def _model_says(text, args):
+    """Aracı verilen aralıkla çağıran, sonra ne gelirse gelsin `text` diyen model."""
+    def reply(req):
+        if any(p.function_response for c in req.contents for p in c.parts or []):
+            return text
+        return [types.FunctionCall(name="zaman_cizelgesi", args=args)]
+    return reply
+
+
+@pytest.mark.parametrize("start", [f"{h:02d}:{m:02d}" for h in (22, 23, 0) for m in (0, 10, 20, 30, 40, 50)])
+def test_no_selected_record_is_ever_lost(case, llm, start):
+    """Asıl güvence: model hiçbir kaydı anmasa bile oyuncu hepsini görür."""
+    L.register_mock_responder("assistant", _model_says("Bakayım, Komiser Bey.", {"baslangic": start}))
+    r = ask_assistant(assistant_state(case), "O sıralarda kim neredeydi?", llm=llm, variant="v4", record=False)
+    rows = r.tool_calls[0].result["olaylar"]
+    assert missing_entries(r.answer, rows) == []
+    assert len(r.added) == len({(e["saat"], e["kaynak"], e["metin"]) for e in rows if e["kaynak"] != "Olay özeti"})
+
+
+def test_complete_answer_is_left_alone_and_additions_are_recorded(case, k, llm):
+    rows = zaman_araligi(k, "23:30")[0]["olaylar"]
+    full = missing_note(rows)
+    for text, touched in ((full, False), ("Kayıtlara baktım.", True)):
+        L.register_mock_responder("assistant", _model_says(text, {"baslangic": "23:30"}))
+        st = assistant_state(case)
+        r = ask_assistant(st, "23:30 civarında kim neredeydi?", llm=llm, variant="v4")
+        assert bool(r.added) is touched and (r.model_answer == text if touched else r.model_answer is None)
+        assert st.assistant_chat[-1].answer == r.answer and r.answer.startswith(text)
+
+
+@pytest.mark.parametrize("variant, args", [("v2", {}), ("v3", {}), ("v4", {})])
+def test_nothing_is_added_without_a_range(case, llm, variant, args):
+    L.register_mock_responder("assistant", _model_says("Baktım.", args))
+    r = ask_assistant(assistant_state(case), "Neler olmuş?", llm=llm, variant=variant, record=False)
+    assert r.answer == "Baktım." and r.added == []
+
+
+def test_only_v4_sees_the_range_tool(k):
+    assert [tools_file(v) == TOOLS_FILE for v in ("v1", "v2", "v3", "v4")] == [True, True, True, False]
+    params = lambda v: next(d for d in tool_declarations(tools_file(v)).function_declarations
+                            if d.name == "zaman_cizelgesi").parameters_json_schema["properties"]
+    assert params("v2") == {} and set(params("v4")) == {"baslangic", "bitis"}
+    assert "hata" in run_tool("zaman_cizelgesi", {"baslangic": "23:30"}, k, None)[0]   # eski araç aynen duruyor
+
+
+def test_range_tool_only_knows_what_the_player_found(case):
+    new = json.dumps(zaman_araligi(Knowledge.from_state(GameState.new(case, "v6")), "23:30")[0], ensure_ascii=False)
+    assert "Rauf" not in new and "merdiven" not in new
+
+
+def test_v4_experiment_reuses_v2_answers(tmp_path, llm, capsys):
+    Y.main([], llm=llm, base=tmp_path)
+    capsys.readouterr()
+    Y.main(["--surum", "v4", "--plan"], llm=llm, base=tmp_path)
+    out = capsys.readouterr().out
+    assert "46 çağrı" in out and "23 çağrı" in out

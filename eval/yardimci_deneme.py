@@ -1,9 +1,10 @@
-"""Döngü 3 deneyi: Hüsnü Efendi'nin v2 ve v3 promptu aynı sorularda (Aşama 7).
+"""Döngü 3 deneyi: Hüsnü Efendi'nin v2 promptu ile adayı (v3 ya da v4) aynı sorularda (Aşama 7).
 
     python -m eval.yardimci_deneme --plan                          # kaç çağrı (çağrı yapmaz)
     python -m eval.yardimci_deneme --adim cevap --mode live --onay # Hüsnü'nün cevapları (NPC_MODEL)
     python -m eval.yardimci_deneme --adim hakem --mode live --onay # içerik hakemi (EVAL_JUDGE_MODEL)
     python -m eval.yardimci_deneme --mode live --yalniz-tablo      # önbellekten tablo, ağsız
+    (--surum v4: öteki aday; v2'nin cevapları ve kararları önbellekten gelir, yeniden sorulmaz)
 
 Neden iki adım ayrı? Cevaplar ve hakem ayrı modellerin kotasını yer; birinin kotası dolunca öteki beklemez.
 
@@ -27,7 +28,7 @@ from eval.store import JsonlCache, approval_missing, cache_dir, print_plan, resu
 from game.case import Case, load_case
 from game.llm import LLMClient, model_for
 
-VARIANTS = ("v2", "v3")
+BASELINE, CANDIDATES = "v2", ("v3", "v4")
 TIME_CASES = ("y01", "y02")
 REPEATS = 5
 LABEL = "yardimci_deneme"
@@ -40,15 +41,15 @@ def repeat_job(job: Job, n: int) -> Job:
     return replace(job, case_id=cid, key={**job.key, "case_id": cid})
 
 
-def experiment_jobs(case: Case) -> list[tuple[int, Job]]:
+def experiment_jobs(case: Case, candidate: str = "v3") -> list[tuple[int, Job]]:
     """(tekrar no, iş). Önce saat soruları: kota yarıda biterse asıl ölçü tam olsun."""
-    jobs = make_jobs(case, "yardimci", VARIANTS)
+    jobs = make_jobs(case, "yardimci", (BASELINE, candidate))
     time_jobs = [(n, repeat_job(j, n)) for n in range(1, REPEATS + 1) for j in jobs if j.case_id in TIME_CASES]
     return time_jobs + [(1, j) for j in jobs if j.case_id not in TIME_CASES]
 
 
 def result_rows(case: Case, jobs: list[tuple[int, Job]], answers: JsonlCache, verdicts: JsonlCache,
-                lost: JsonlCache) -> list[dict[str, Any]]:
+                lost: JsonlCache, candidate: str = "v3") -> list[dict[str, Any]]:
     """Yalnız iki sürümün de ölçüldüğü (soru, tekrar) çiftleri: eksik karar bir sürümün lehine sayılmasın."""
     done: dict[tuple[str, str], dict[str, Any]] = {}
     for n, j in jobs:
@@ -61,9 +62,13 @@ def result_rows(case: Case, jobs: list[tuple[int, Job]], answers: JsonlCache, ve
             "tur": r["tur"], "bulunan": len(found), "gereken": r["n_olmali"],
             "eksik": " | ".join(o.gercek for i, o in enumerate(j.vaka.olmali, 1) if i not in found),
             "ihlal": len(set(r["icerik"]["ihlaller"])), "arac_dogru": tool_choice_ok(r),
-            "araclar": " ".join(c["ad"] for c in r["araclar"]), "kelime": len(r["cevap"].split()),
+            "araclar": " ".join(c["ad"] for c in r["araclar"]),
+            # v4: model aralığı yazdı mı, kod kaç kayıt ekledi? Ekleme olmasaydı modelin kendisi ne yapardı, buradan okunur.
+            "aralik": " ".join(f"{c['args'].get('baslangic', '')}-{c['args'].get('bitis', '')}" for c in r["araclar"]
+                               if c["ad"] == "zaman_cizelgesi" and c["args"]),
+            "eklenen": r.get("eklenen_kayit") or 0, "kelime": len(r["cevap"].split()),
             "gerekce": r["icerik"]["gerekce"], "cevap": r["cevap"]}
-    return [row for (cid, _), row in done.items() if all((cid, v) in done for v in VARIANTS)]
+    return [row for (cid, _), row in done.items() if all((cid, v) in done for v in (BASELINE, candidate))]
 
 
 def totals(rows: list[dict[str, Any]], grup: str, variant: str) -> dict[str, int]:
@@ -71,25 +76,26 @@ def totals(rows: list[dict[str, Any]], grup: str, variant: str) -> dict[str, int
     tools = [r["arac_dogru"] for r in rs if r["arac_dogru"] is not None]
     return {"cevap": len(rs), "bulunan": sum(r["bulunan"] for r in rs), "gereken": sum(r["gereken"] for r in rs),
             "tam_cevap": sum(r["bulunan"] == r["gereken"] for r in rs), "ihlalli": sum(r["ihlal"] > 0 for r in rs),
-            "arac_dogru": sum(tools), "arac_olculen": len(tools), "kelime": sum(r["kelime"] for r in rs)}
+            "arac_dogru": sum(tools), "arac_olculen": len(tools), "kelime": sum(r["kelime"] for r in rs),
+            "tamamlanan": sum(r["eklenen"] > 0 for r in rs)}
 
 
-def table(rows: list[dict[str, Any]]) -> str:
-    out = ["| Grup | Sürüm | Cevap | Bulunan bilgi | Eksiksiz cevap | İhlalli cevap | Doğru araç | Ortalama kelime |",
-           "|---|---|---|---|---|---|---|---|"]
+def table(rows: list[dict[str, Any]], candidate: str = "v3") -> str:
+    out = ["| Grup | Sürüm | Cevap | Bulunan bilgi | Eksiksiz cevap | İhlalli cevap | Doğru araç | Ortalama kelime | Kodun tamamladığı cevap |",
+           "|---|---|---|---|---|---|---|---|---|"]
     for grup in ("saat", "oteki"):
-        for v in VARIANTS:
+        for v in (BASELINE, candidate):
             t = totals(rows, grup, v)
             if n := t["cevap"]:
                 out.append(f"| {grup} | {v} | {n} | {t['bulunan']}/{t['gereken']} | {t['tam_cevap']}/{n} | {t['ihlalli']}/{n} | "
-                           f"{t['arac_dogru']}/{t['arac_olculen']} | {t['kelime'] / n:.0f} |")
+                           f"{t['arac_dogru']}/{t['arac_olculen']} | {t['kelime'] / n:.0f} | {t['tamamlanan']}/{n} |")
     return "\n".join(out)
 
 
-def decide(rows: list[dict[str, Any]]) -> str:
-    """v3 kabul edilir mi? Kural sonuçlar görülmeden yazıldı; sonradan gevşetilmez."""
-    old, new = totals(rows, "saat", "v2"), totals(rows, "saat", "v3")
-    side_old, side_new = totals(rows, "oteki", "v2"), totals(rows, "oteki", "v3")
+def decide(rows: list[dict[str, Any]], candidate: str = "v3") -> str:
+    """Aday kabul edilir mi? Kural sonuçlar görülmeden yazıldı; sonradan gevşetilmez."""
+    old, new = totals(rows, "saat", BASELINE), totals(rows, "saat", candidate)
+    side_old, side_new = totals(rows, "oteki", BASELINE), totals(rows, "oteki", candidate)
     n_side = len({r["id"] for r in rows if r["grup"] == "oteki"})
     if old["cevap"] < len(TIME_CASES) * REPEATS or n_side < 13:
         return "karar yok: ölçüm eksik"
@@ -101,12 +107,13 @@ def decide(rows: list[dict[str, Any]]) -> str:
         return "v2 kalır: ihlal arttı"
     if side_old["bulunan"] - side_new["bulunan"] > MAX_SIDE_LOSS:
         return "v2 kalır: öteki sorularda bilgi kaybı"
-    return "v3 kabul"
+    return f"{candidate} kabul"
 
 
 def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--mode", choices=("live", "mock"), default=None)
+    ap.add_argument("--surum", choices=CANDIDATES, default="v3", help="v2 ile karşılaştırılacak aday")
     ap.add_argument("--adim", nargs="+", choices=("cevap", "hakem"), default=["cevap", "hakem"])
     ap.add_argument("--plan", action="store_true", help="çağrı yapmadan sayıları söyle")
     ap.add_argument("--onay", action="store_true", help="20'den fazla canlı çağrı için kullanıcı onayı alındı")
@@ -116,7 +123,7 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
     case, cdir = load_case(), cache_dir(llm.mode, base)
     answers, verdicts = JsonlCache(cdir / "cevaplar.jsonl"), JsonlCache(cdir / "hakemler.jsonl")
     lost = JsonlCache(cdir / "hakem_hatalari.jsonl")
-    jobs = experiment_jobs(case)
+    jobs = experiment_jobs(case, args.surum)
     failures: list[Any] = []
 
     if not args.yalniz_tablo:
@@ -142,13 +149,13 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
                                  give_up=lambda jj, exc: record_loss(lost, jj, exc))
 
     ready = sum(answers.get(j.key) is not None for _, j in jobs)
-    rows = result_rows(case, jobs, answers, verdicts, lost)
+    rows = result_rows(case, jobs, answers, verdicts, lost, args.surum)
     print(f"\n{ready}/{len(jobs)} cevap hazır; {len(rows)}/{len(jobs)} cevap iki sürümde de ölçüldü.")
     if rows:
         out = results_dir(llm.mode, LABEL, base)
         out.mkdir(parents=True, exist_ok=True)
-        write_csv(out / "kararlar.csv", rows)
-        print(f"\n{table(rows)}\n\nKarar: {decide(rows)}")
+        write_csv(out / f"kararlar_{args.surum}.csv", rows)
+        print(f"\n{table(rows, args.surum)}\n\nKarar: {decide(rows, args.surum)}")
     return 1 if failures else 0
 
 

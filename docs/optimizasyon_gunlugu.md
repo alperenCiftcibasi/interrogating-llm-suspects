@@ -70,7 +70,7 @@ Metrik eski ve yeni cümleyi birlikte arar; yoksa yeni cümle kopyalansa bile iy
 
 ## Döngü 3: yardımcı, bulduğu kaydı cevaba koymuyor (yardimci v2 → v3)
 
-Kaynak: Aday A3. **Durum: değişiklik hazır, ölçülmedi.**
+Kaynak: Aday A3. **Durum: v3'ün cevapları alındı, hakem kararı bekleniyor; v4 hazır, ölçülmedi.**
 
 **Gözlem.** Canlı denemede "23:30 civarında kim neredeydi?" sorusuna Hüsnü doğru aracı çağırdı, araç 23:50 kaydını döndürdü, cevapta
 yoktu ve eksik olduğu söylenmedi. Oyuncu bunu "kayıt yok" diye okur. Tek gözlem (n = 1).
@@ -101,6 +101,40 @@ Kurala vakadan hiçbir saat, kişi ya da yer konmadı. Döngü 2'nin dersi: örn
 
 **Sınırlılıklar.** `y01` hatanın görüldüğü sorunun kendisidir; yarım saatlik aralık da o hata bilinerek seçildi. Bu deney "hata düzeldi mi"
 sorusunu yanıtlar, kuralın görülmemiş sorularda da işe yaradığını kanıtlamaz. Bulunan bilgiyi LLM hakem işaretler.
+
+### İkinci deneme: v2 → v4, seçimi ve eksiksizliği kod yapar
+
+**Ara gözlem (28 Aralık; v2 ve v3'ün 46 cevabı alındı, hakem henüz okumadı).** Cevaplar kodla tarandı (`missing_entries`). `y01`'de
+Rauf'un 23:50 kaydı **v2'de 5/5, v3'te 5/5** cevapta yok. v3 öteki kayıtları topladı (v2'nin 5/5 atladığı Vera kaydı v3'te hep var),
+hatta "23:00–00:00 arası" diye aralığı doğru yazdı, ama asıl kaydı yine atladı. Yani kuralı anlatmak yetmedi.
+
+**İkinci kusur, araçta.** `zaman_cizelgesi` yalnız saat geçen cümleyi veriyordu. "00:05'te 411'e çıktı." kaydının devamındaki
+"Vafiadis ölüydü" modele hiç gitmiyordu; bunu hiçbir prompt düzeltemezdi.
+
+**Hipotez.** Eksiksizlik bir dil işi değil, bir listeleme işidir. Modele bırakılırsa arada atlar; koda verilirse atlayamaz.
+
+**Değişiklik.** `prompts/yardimci/v4.md` (v3'ten değil v2'den türedi, iki yaklaşım ayrı ölçülsün diye), `araclar_v2.yaml`,
+`game/assistant_tools.py`:
+
+| İş | v2 / v3 | v4 |
+|---|---|---|
+| Soruda hangi saat geçiyor? | Model | Model (`baslangic`, `bitis`) |
+| "Civarında" ne kadar? | Model | Kod: ±30 dk; aralık verildiyse uçlarda ±5 dk |
+| Hangi kayıt aralıkta? | Model, bütün listeden | Kod; kaydın tamamını verir |
+| Hepsi cevapta mı? | Denetim yok | Kod: anılmayan kaydı cevabın sonuna ekler |
+
+Kod bir kaydı ancak saati **ve** kaynağı aynı satırda (paragrafta aynı cümlede) geçiyorsa anılmış sayar. Kuşkuda ekler: yinelenen
+bir satır küçük kusur, kaybolan kayıt oyuncuyu yanıltan hatadır. Model yeniden çağrılmaz; ek istek yoktur.
+
+**Nasıl ölçülecek (koşudan önce yazıldı).** `python -m eval.yardimci_deneme --surum v4`, aynı sorular ve aynı karar kuralı. v2'nin
+cevapları önbellekten gelir. İki aday da geçerse saat sorularında daha çok bilgi bulan seçilir; eşitse daha basit olan v3.
+
+**Dikkat: ölçü burada kısmen kendiliğinden yükselir.** Eklemeyi kod yaptığı için kayıtların cevapta olması beklenen sonuçtur, modelin
+başarısı değildir. Bu yüzden "kodun tamamladığı cevap" ayrı sütundadır ve modelin kendi cevabı da saklanır. Gerçekten sınanan şeyler:
+model aralığı doğru yazıyor mu, eklenen satırlar ihlal doğuruyor mu, öteki 13 soru bozuluyor mu.
+
+**Sınırlılıklar.** v4, `y01` ve `y02` cevapları görüldükten sonra tasarlandı. Araç aralıksız çağrılırsa ya da hiç çağrılmazsa güvence
+devreye girmez.
 
 **Sonuç.** –
 

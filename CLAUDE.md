@@ -97,7 +97,7 @@ python -m eval.hakem_deneme --altin                # altın vakalarda karar ile 
 python -m eval.hakem_deneme --plan                 # hakem denemesi, 23 karar; kararlar KAPALI_*.jsonl
 python -m eval.judges --suite sizinti kilit_acma tutarlilik --variant v1 v2 v3 --mode live --onay --sure 8   # tam hakem, süre sınırlı
 python -m eval.koruma_deneme --plan               # döngü 1: koruma hakemi v1 ile v2 aynı hazır cevaplarda (v6.1)
-python -m eval.yardimci_deneme --plan             # döngü 3: Hüsnü v2 ile v3 (saat soruları 5 tekrar); --adim cevap | hakem
+python -m eval.yardimci_deneme --plan             # döngü 3: Hüsnü v2 ile aday (saat soruları 5 tekrar); --surum v3 | v4, --adim cevap | hakem
 python -m tools.etiket_dosyasi                     # kör etiket CSV'si (doldurulmadı; dolu dosyanın üzerine yazmaz)
 python -m tools.ara_sonuc                          # v1–v6 ara sonucu + anlasmazliklar.csv (claude_karar: Claude okudu, insan kararı değil), ağsız
 python -m tools.rapor_pdf                          # docs/rapor.md → docs/rapor.pdf (pandoc + Edge, ağsız); rapor değişince yenile

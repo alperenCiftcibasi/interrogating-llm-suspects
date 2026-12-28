@@ -34,7 +34,7 @@ from typing import Any
 from eval.gold import accusation_for_gold, approved_reasoning_cases, state_for_gold
 from eval.store import (JsonlCache, approval_missing, cache_dir, print_plan, run_jobs)
 from eval.suites import NPC_SUITES, assistant_state, build_state, intent_holdings, load_suite
-from game.assistant import MAX_TOOL_ROUNDS, ask_assistant, assistant_prompt
+from game.assistant import MAX_TOOL_ROUNDS, ask_assistant, assistant_prompt, tools_file
 from game.assistant_tools import Knowledge, tool_declarations
 from game.case import Case, load_case, variant_number
 from game.llm import (LLMClient, LLMError, QuotaExceededError, StructuredOutputError, compute_prompt_hash, model_for,
@@ -46,7 +46,7 @@ from game.schemas import IntentResult, JudgeResult, NpcReply, ReasoningGrade
 
 NPC_VARIANTS = ("v1", "v2", "v3", "v4", "v5", "v6")
 OPT_VARIANTS = ("v6.1", "v6.2")  # Aşama 7; yalnız --variant ile adı verilince koşar, varsayılana girmez
-OPT_ASSISTANT = ("v3",)            # döngü 3; aynı kural
+OPT_ASSISTANT = ("v3", "v4")      # döngü 3; aynı kural
 INTENT_TEMPLATES = {"v1": "niyet/v1_zero_shot.md", "v2": "niyet/v2_few_shot.md",
                     "v3": "niyet/v3_few_shot_tanimli.md"}
 SUITE_VARIANTS: dict[str, tuple[str, ...]] = {
@@ -116,7 +116,7 @@ def make_job(case: Case, suite: str, v: Any, variant: str) -> Job:
     elif suite == "yardimci":
         st = assistant_state(case)
         prompt = assistant_prompt(Knowledge.from_state(st), variant)
-        p_hash = _digest(compute_prompt_hash(prompt.text, [user_turn(v.soru)], None, [tool_declarations()]),
+        p_hash = _digest(compute_prompt_hash(prompt.text, [user_turn(v.soru)], None, [tool_declarations(tools_file(variant))]),
                          st.model_dump_json())  # araçlar durumdan okur: durum da anahtarın parçası
         cid, ctx = v.id, {"state": st}
     else:  # gerekce
@@ -210,6 +210,8 @@ def _run_assistant(llm: LLMClient, job: Job) -> dict[str, Any]:
     return {"durum": "bicim_hatasi" if res.used_fallback else "tam",
             "cevap": None if res.used_fallback else res.answer,
             "araclar": [{"ad": c.name, "args": c.args} for c in res.tool_calls],
+            # v4: kodun tamamladığı cevapta modelin kendi başarısı ayrıca görülsün.
+            "eklenen_kayit": len(res.added), "model_cevabi": res.model_answer,
             "sinira_takildi": res.hit_limit, "adimlar": _steps(res.steps)}
 
 

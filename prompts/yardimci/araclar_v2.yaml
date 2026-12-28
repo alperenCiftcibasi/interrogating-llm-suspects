@@ -1,0 +1,79 @@
+id: yardimci.araclar_v2
+version: 2
+technique: tool calling (fonksiyon bildirimleri)
+description: >
+  Hüsnü Efendi'nin araçları: modele giden fonksiyon bildirimleri (ad, açıklama,
+  JSON şeması) ve araç sonuçlarındaki kısa durum mesajları. Açıklamalar da
+  prompttur (model hangi aracı seçeceğine bunlara bakarak karar verir), bu
+  yüzden koddan ayrı burada durur (kural 3). Araçların gövdesi
+  game/assistant_tools.py'de; hepsi YALNIZ oyuncunun keşfettiklerini döndürür.
+changelog:
+  - "v1 (Aşama 5): beş araç (PLAN.md §3.2)."
+  - "v2 (Aşama 7, yardimci.v4): zaman_cizelgesi saat aralığı alır; aralıktaki kayıtları KOD seçer. v1 dosyası yerinde duruyor: v1–v3 promptları onu kullanır ve ölçülmüş cevapların önbellek anahtarına girer."
+araclar:
+  - ad: ifadeleri_ara
+    aciklama: >
+      Sorgu tutanaklarında (komiserin sorusu ve şüphelinin cevabı), elimizdeki
+      kanıtların açıklamalarında ve defter kayıtlarında anlamca en ilgili 5 parçayı
+      bulur. Her sonuç kaynağını (şüpheli ve sorgu numarası ya da kanıt adı) taşır.
+      Bir şüphelinin ne dediğini ya da bir konunun nerede geçtiğini bulmak için kullan.
+    parametreler:
+      type: object
+      properties:
+        sorgu:
+          type: string
+          description: Aranacak konu, doğal dille (ör. "Nikolas'ın merdivende görülmesi").
+        supheli:
+          type: string
+          description: İsteğe bağlı. Yalnız bu şüphelinin ifadelerinde ara (şüpheli kimliği, ör. "rauf").
+      required: [sorgu]
+  - ad: kanit_detayi
+    aciklama: >
+      Elimizdeki bir kanıtın tam açıklamasını ve nereden geldiğini verir. Yalnız
+      bulunmuş kanıtlar için çalışır.
+    parametreler:
+      type: object
+      properties:
+        kanit_id:
+          type: string
+          description: Kanıtın kimliği (ör. "santral_defteri").
+      required: [kanit_id]
+  - ad: defter
+    aciklama: >
+      Komiserin defterindeki kayıtları (şüphelilerin ağzından kaçan önemli
+      sözleri), kaynağı ve kaçıncı sorguda öğrenildiğiyle birlikte listeler.
+    parametreler:
+      type: object
+      properties: {}
+  - ad: zaman_cizelgesi
+    aciklama: >
+      Elimizdeki kanıtlarda, olay özetinde ve defter kayıtlarında geçen saatleri
+      kaynaklarıyla birlikte, gecenin akışına göre sıralı bir liste olarak verir.
+      "Kim, saat kaçta, neredeydi?" soruları için önce bunu kullan. Belirli bir saat
+      soruluyorsa alanları doldur: yalnız o saate ilişkin kayıtlar seçilip gelir.
+    parametreler:
+      type: object
+      properties:
+        baslangic:
+          type: string
+          description: Sorulan saat, 24 saat düzeninde SS:DD. Komiser tek bir saat söylediyse ("… civarında", "… sularında") yalnız bunu yaz; yakın saatler kendiliğinden katılır.
+        bitis:
+          type: string
+          description: Yalnız komiser bir aralık söylediyse aralığın sonu, SS:DD. Gece yarısı 00:00'dır.
+  - ad: kalan_arama_hakki
+    aciklama: >
+      Kalan arama hakkını, aranmış ve henüz aranmamış yerleri verir.
+    parametreler:
+      type: object
+      properties: {}
+mesajlar:
+  ifade_yok: "Henüz kayda geçmiş bir ifade ya da kanıt yok."
+  sonuc_yok: "Bu konuda tutanaklarda eşleşen bir parça bulunamadı."
+  supheli_bilinmiyor: "Bu adla bir şüpheli yok. Geçerli kimlikler listede."
+  kanit_yok: "Bu kanıt elimizde değil. Yalnız bulunmuş kanıtlar incelenebilir."
+  saat_yok: "Elimizdeki kayıtlarda saat geçmiyor."
+  aralikta_yok: "Bu aralıkta saatli bir kayıt yok."
+  gecersiz_saat: "Saat anlaşılamadı. 24 saat düzeninde SS:DD yaz."
+  eksik_kayit_giris: "Kayıtlarımızda o saatlere dair şunlar da var, Komiser Bey:"
+  bilinmeyen_arac: "Böyle bir araç yok."
+  gecersiz_arguman: "Araç argümanları geçersiz."
