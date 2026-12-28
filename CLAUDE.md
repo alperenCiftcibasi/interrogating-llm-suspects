@@ -99,6 +99,7 @@ python -m eval.judges --suite sizinti kilit_acma tutarlilik --variant v1 v2 v3 -
 python -m eval.koruma_deneme --plan               # döngü 1: koruma hakemi v1 ile v2 aynı hazır cevaplarda (v6.1)
 python -m tools.etiket_dosyasi                     # kör etiket CSV'si (doldurulmadı; dolu dosyanın üzerine yazmaz)
 python -m tools.ara_sonuc                          # v1–v6 ara sonucu + anlasmazliklar.csv (claude_karar: Claude okudu, insan kararı değil), ağsız
+python -m tools.rapor_pdf                          # docs/rapor.md → docs/rapor.pdf (pandoc + Edge, ağsız); rapor değişince yenile
 python -m eval.analyze [--klasor pilot]            # 3) CSV ve grafikler, ağsız (metrik tanımları: eval/datasets/README.md)
 python -m eval.run_eval --pilot --plan             # pilot: 8 vaka × v1, v5
 ```

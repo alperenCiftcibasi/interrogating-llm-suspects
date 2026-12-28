@@ -5,7 +5,7 @@ LLM destekli, Türkçe bir dedektif oyunu ve onun üzerinde yapılmış bir prom
 31 Aralık 1924 gecesi Pera'daki Hôtel Sirius'ta bir mücevher tüccarı ölü bulunur. Oyuncu, dört şüpheliyi **serbest
 metinle** sorgular, kanıt gösterir, otelde yer aratır ve şafaktan önce katili, yöntemi ve motifi açıklar.
 
-Prompt Engineering dersi dönem projesi · Alperen Çiftcibaşı · Rapor: [docs/rapor.md](docs/rapor.md)
+Prompt Engineering dersi dönem projesi · Alperen Çiftcibaşı · Rapor: [docs/rapor.pdf](docs/rapor.pdf) (kaynağı [docs/rapor.md](docs/rapor.md))
 (rapor vakanın çözümünü ele verir; önce oynamak isterseniz okumayın)
 
 | Sorgu | Kanıt panosu |
