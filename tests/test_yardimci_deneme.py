@@ -17,7 +17,7 @@ from game import mock_responses
 import game.llm as L
 from game.assistant import DEFAULT_ASSISTANT_VARIANT, ask_assistant, assistant_prompt, tools_file
 from game.assistant_tools import (TOOLS_FILE, Knowledge, missing_entries, missing_note, run_tool, tool_declarations,
-                                  zaman_araligi, zaman_cizelgesi)
+                                  wants_every_entry, zaman_araligi, zaman_cizelgesi)
 from game.case import load_case
 from game.llm import LLMClient
 from game.state import GameState
@@ -210,3 +210,33 @@ def test_v4_experiment_reuses_v2_answers(tmp_path, llm, capsys):
     Y.main(["--surum", "v4", "--plan"], llm=llm, base=tmp_path)
     out = capsys.readouterr().out
     assert "46 çağrı" in out and "23 çağrı" in out
+
+
+@pytest.mark.parametrize("args, out", [
+    ({"baslangic": "23:30"}, True), ({"baslangic": "23:50", "bitis": "00:10"}, True),
+    ({"baslangic": "23:00", "bitis": "00:00"}, True), ({"baslangic": "23:00", "bitis": "01:00"}, False),
+    ({}, False), ({"baslangic": "akşam"}, False)])
+def test_records_are_added_only_for_a_narrow_range(args, out):
+    assert wants_every_entry(args) is out
+
+
+def test_wide_range_answer_is_left_alone(case, llm):
+    """Canlı v4 cevabı (y04): "Prenses kaçta ayrılmış?" sorusunda model 23:00–01:00 yazdı, kod 10 ilgisiz satır ekledi."""
+    L.register_mock_responder("assistant", _model_says("23:25'te ayrılmış.", {"baslangic": "23:00", "bitis": "01:00"}))
+    r = ask_assistant(assistant_state(case), "Prenses kaçta ayrılmış?", llm=llm, variant="v4", record=False)
+    assert r.answer == "23:25'te ayrılmış." and r.added == [] and r.tool_calls[0].result["adet"] > 5
+
+
+def test_replay_applies_the_current_rule_without_calls(tmp_path, case, llm):
+    from eval.store import JsonlCache
+    job = next(j for _, j in Y.experiment_jobs(case, "v4") if j.case_id == "y04" and j.variant == "v4")
+    cache = JsonlCache(tmp_path / "c.jsonl")
+    base = {**job.key, "durum": "tam", "araclar": [{"ad": "zaman_cizelgesi", "args": {"baslangic": "23:00", "bitis": "01:00"}}]}
+    cache.put({**base, "cevap": "Kısa.\n\nEski kuralın eki", "model_cevabi": "Kısa.", "eklenen_kayit": 10})
+    assert Y.replay_completion([(1, job)], cache) == ["y04"]
+    assert cache.get(job.key)["cevap"] == "Kısa." and cache.get(job.key)["eklenen_kayit"] == 0
+    cache.put({**base, "araclar": [{"ad": "zaman_cizelgesi", "args": {"baslangic": "23:30"}}],
+               "cevap": "Kısa.", "model_cevabi": None, "eklenen_kayit": 0})
+    assert Y.replay_completion([(1, job)], cache) == ["y04"] and "Rauf" in cache.get(job.key)["cevap"]
+    assert Y.replay_completion([(1, job)], cache) == []      # ikinci uygulama bir şey değiştirmez
+    assert not (tmp_path / "logs" / "llm_calls.jsonl").exists()

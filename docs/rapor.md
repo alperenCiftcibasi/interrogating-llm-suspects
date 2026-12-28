@@ -366,8 +366,10 @@ bulursa, ihlal artmazsa ve öteki sorularda birden fazla bilgi kaybetmezse kabul
 biri hatanın görüldüğü sorunun kendisidir; deney kuralın yeni sorularda da işe yaradığını kanıtlamaz.
 
 **İkinci deneme: v4.** v3 aynı hatayı yalnız talimatla çözmeye çalışır. v4 eksiksizliği modelden alıp koda verir: model yalnız sorudaki saati
-araca yazar; hangi kaydın aralığa girdiğini kod seçer ve modelin cevapta anmadığı kaydı kod cevabın sonuna ekler. Bu, "kilitleri kod açar"
+araca yazar; hangi kaydın aralığa girdiğini kod seçer ve aralık en çok bir saatse modelin cevapta anmadığı kaydı cevabın sonuna ekler. Bu, "kilitleri kod açar"
 kuralının (§3) aynısıdır. Kaydın cevapta bulunması v4'te kısmen kodun eseri olduğu için, kodun tamamladığı cevaplar ayrıca sayılır.
+Bir saat sınırı, v4'ün cevapları okunduktan sonra, hakem kararından önce eklendi: bir soruda model gereksiz geniş bir aralık yazmış, kod
+da cevaba 10 ilgisiz kayıt eklemişti.
 
 **Sonuç.** <!-- DONGU3 --> Henüz ölçülmedi.
 

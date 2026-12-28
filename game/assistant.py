@@ -33,7 +33,7 @@ from typing import Any
 from google.genai import types
 
 from game.assistant_tools import (RANGE_TOOLS, RANGE_TOOLS_FILE, TOOLS, TOOLS_FILE, Knowledge, missing_entries, missing_note,
-                                  run_tool, tool_declarations, tool_spec)
+                                  run_tool, tool_declarations, tool_spec, wants_every_entry)
 from game.llm import IST, LLMClient, LLMError, get_llm, model_turn, user_turn
 from game.pipeline import Step, _step
 from game.prompts import RenderedPrompt, render
@@ -99,14 +99,12 @@ def tools_file(variant: str) -> str:
     return RANGE_TOOLS_FILE if variant in RANGE_VARIANTS else TOOLS_FILE
 
 
-def complete_answer(res: AssistantResult) -> None:
+def with_missing_entries(answer: str, calls: list[tuple[dict[str, Any], dict[str, Any]]]) -> tuple[str, list[dict[str, Any]]]:
     """Kodun seçtiği aralıktaki her kayıt cevapta olsun. Modele yeniden sordurmuyoruz: ek çağrı demekti ve ikinci
-    cevap da atlayabilirdi. Eklenenler kaydedilir; böylece modelin kendi başarısı ayrıca ölçülebilir."""
-    picked = [e for c in res.tool_calls if "aralik" in c.result for e in c.result["olaylar"]]
-    res.added = missing_entries(res.answer, [e for i, e in enumerate(picked) if e not in picked[:i]])
-    if res.added:
-        res.model_answer = res.answer
-        res.answer = f"{res.answer}\n\n{missing_note(res.added)}"
+    cevap da atlayabilirdi. calls: (araç argümanları, araç sonucu). Dönen: (cevap, eklenen kayıtlar)."""
+    picked = [e for args, result in calls if "aralik" in result and wants_every_entry(args) for e in result["olaylar"]]
+    added = missing_entries(answer, [e for i, e in enumerate(picked) if e not in picked[:i]])
+    return (f"{answer}\n\n{missing_note(added)}" if added else answer), added
 
 
 def assistant_prompt(k: Knowledge, variant: str = DEFAULT_ASSISTANT_VARIANT) -> RenderedPrompt:
@@ -172,7 +170,8 @@ def ask_assistant(state: GameState, question: str, llm: LLMClient | None = None,
         text = render(FALLBACK_TEMPLATE).text
     res_obj.answer = text
     if not res_obj.used_fallback:
-        complete_answer(res_obj)
+        res_obj.answer, res_obj.added = with_missing_entries(text, [(c.args, c.result) for c in res_obj.tool_calls])
+        res_obj.model_answer = text if res_obj.added else None  # modelin kendi başarısı ayrıca ölçülebilsin
     if record:
         state.assistant_chat.append(AssistantLine(question=question, answer=res_obj.answer, sources=res_obj.sources,
                                                   after_turn=state.turn))

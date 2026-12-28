@@ -220,6 +220,7 @@ def zaman_cizelgesi(k: Knowledge) -> Result:
 # ---- saat aralığı (yardimci.v4). Hangi kaydın aralığa girdiğine model değil KOD karar verir.
 AROUND_MIN = 30     # "23:30 civarında": yarım saat önce ve sonra
 TOLERANCE_MIN = 5   # komiser aralık verdiyse uçlarda pay: tanıklar "sularında" der, dakika kesin değildir
+GUARANTEE_MAX_MIN = 60  # daha geniş aralık istenmişse kod eksik kayıt eklemez (aşağıda, wants_every_entry)
 _GENERIC = {"madam", "prenses", "defter", "ifadesi"}  # birden çok kaynakta geçen, ayırt etmeyen kelimeler
 
 
@@ -287,6 +288,13 @@ def missing_entries(answer: str, entries: list[dict[str, Any]]) -> list[dict[str
         # Liste satırı tek olaydır: saat başta, kaynak sonda durur. Düz paragraf ise birden çok olay anlatabilir.
         units += [line] if line[0] in "-*•" or line[0].isdigit() else re.split(r"(?<=[.!?;])\s+", line)
     return [e for e in entries if e["kaynak"] != VICTIM_SOURCE and not any(_mentions(u, e) for u in units)]
+
+
+def wants_every_entry(args: dict[str, Any]) -> bool:
+    """Soru belli bir ana mı bakıyor? Model bazen aralık sorulmadığı halde 23:00–01:00 gibi geniş bir aralık
+    yazıyor ("Prenses kaçta ayrılmış?"); orada her kaydı eklemek cevabı ilgisiz satırlarla dolduruyordu."""
+    a, b = _minutes(args.get("baslangic") or args.get("bitis")), _minutes(args.get("bitis") or args.get("baslangic"))
+    return a is not None and b is not None and abs(b - a) <= GUARANTEE_MAX_MIN
 
 
 def missing_note(entries: list[dict[str, Any]]) -> str:

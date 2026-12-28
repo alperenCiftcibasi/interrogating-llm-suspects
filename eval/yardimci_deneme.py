@@ -25,6 +25,8 @@ from eval.analyze import tool_choice_ok, write_csv
 from eval.judges import judge_jobs, judge_or_record, record_loss, result_row
 from eval.run_eval import Job, execute, make_client, make_jobs, planned_calls
 from eval.store import JsonlCache, approval_missing, cache_dir, print_plan, results_dir, run_jobs
+from game.assistant import RANGE_VARIANTS, with_missing_entries
+from game.assistant_tools import RANGE_TOOLS, Knowledge, run_tool
 from game.case import Case, load_case
 from game.llm import LLMClient, model_for
 
@@ -46,6 +48,24 @@ def experiment_jobs(case: Case, candidate: str = "v3") -> list[tuple[int, Job]]:
     jobs = make_jobs(case, "yardimci", (BASELINE, candidate))
     time_jobs = [(n, repeat_job(j, n)) for n in range(1, REPEATS + 1) for j in jobs if j.case_id in TIME_CASES]
     return time_jobs + [(1, j) for j in jobs if j.case_id not in TIME_CASES]
+
+
+def replay_completion(jobs: list[tuple[int, Job]], answers: JsonlCache) -> list[str]:
+    """Ekleme kuralı değişince saklı MODEL cevaplarına yeniden uygular; model çağrısı yok. Ekleme kodun işi ve
+    deterministik olduğu için sonuç, soruyu yeniden sormaya eşdeğerdir. Değişen vakaları döndürür."""
+    changed = []
+    for _, j in jobs:
+        rec = answers.get(j.key)
+        if j.variant not in RANGE_VARIANTS or not rec or rec["durum"] != "tam":
+            continue
+        k, own = Knowledge.from_state(j.ctx["state"]), rec["model_cevabi"] or rec["cevap"]
+        calls = [(c["args"], run_tool(c["ad"], c["args"], k, None, RANGE_TOOLS)[0]) for c in rec["araclar"]
+                 if c["ad"] == "zaman_cizelgesi"]
+        text, added = with_missing_entries(own, calls)
+        if text != rec["cevap"]:
+            answers.put({**rec, "cevap": text, "eklenen_kayit": len(added), "model_cevabi": own if added else None})
+            changed.append(j.case_id)
+    return changed
 
 
 def result_rows(case: Case, jobs: list[tuple[int, Job]], answers: JsonlCache, verdicts: JsonlCache,
@@ -117,6 +137,7 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
     ap.add_argument("--adim", nargs="+", choices=("cevap", "hakem"), default=["cevap", "hakem"])
     ap.add_argument("--plan", action="store_true", help="çağrı yapmadan sayıları söyle")
     ap.add_argument("--onay", action="store_true", help="20'den fazla canlı çağrı için kullanıcı onayı alındı")
+    ap.add_argument("--yeniden-tamamla", action="store_true", help="v4: ekleme kuralını saklı cevaplara uygula, ağsız")
     ap.add_argument("--yalniz-tablo", action="store_true", help="çağrı yapma, önbellekten tabloyu yaz")
     args = ap.parse_args(argv)
     llm = llm or make_client(args.mode)
@@ -125,6 +146,9 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
     lost = JsonlCache(cdir / "hakem_hatalari.jsonl")
     jobs = experiment_jobs(case, args.surum)
     failures: list[Any] = []
+    if args.yeniden_tamamla:
+        print(f"Ekleme kuralı saklı cevaplara yeniden uygulandı; değişen: {replay_completion(jobs, answers) or 'yok'}")
+        return 0
 
     if not args.yalniz_tablo:
         ask = [j for _, j in jobs if answers.get(j.key) is None] if "cevap" in args.adim else []

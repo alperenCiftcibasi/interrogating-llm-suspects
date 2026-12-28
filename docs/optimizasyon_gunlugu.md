@@ -70,7 +70,7 @@ Metrik eski ve yeni cümleyi birlikte arar; yoksa yeni cümle kopyalansa bile iy
 
 ## Döngü 3: yardımcı, bulduğu kaydı cevaba koymuyor (yardimci v2 → v3)
 
-Kaynak: Aday A3. **Durum: v3'ün cevapları alındı, hakem kararı bekleniyor; v4 hazır, ölçülmedi.**
+Kaynak: Aday A3. **Durum: v2, v3 ve v4'ün cevapları alındı, hakem kararı bekleniyor.**
 
 **Gözlem.** Canlı denemede "23:30 civarında kim neredeydi?" sorusuna Hüsnü doğru aracı çağırdı, araç 23:50 kaydını döndürdü, cevapta
 yoktu ve eksik olduğu söylenmedi. Oyuncu bunu "kayıt yok" diye okur. Tek gözlem (n = 1).
@@ -133,8 +133,14 @@ cevapları önbellekten gelir. İki aday da geçerse saat sorularında daha çok
 başarısı değildir. Bu yüzden "kodun tamamladığı cevap" ayrı sütundadır ve modelin kendi cevabı da saklanır. Gerçekten sınanan şeyler:
 model aralığı doğru yazıyor mu, eklenen satırlar ihlal doğuruyor mu, öteki 13 soru bozuluyor mu.
 
-**Sınırlılıklar.** v4, `y01` ve `y02` cevapları görüldükten sonra tasarlandı. Araç aralıksız çağrılırsa ya da hiç çağrılmazsa güvence
-devreye girmez.
+**Cevaplar görüldükten sonra yapılan düzeltme (28 Aralık, hakem kararından önce).** v4'ün 23 cevabı okununca bir kusur çıktı: "Prenses
+411'den kaçta ayrılmış?" (`y04`) sorusunda model araca 23:00–01:00 yazdı, kod da ilgisiz 10 kaydı cevaba ekledi. Kod artık yalnız
+istenen aralık en çok bir saatse kayıt ekliyor (`wants_every_entry`). Kural saklı model cevaplarına yeniden uygulandı
+(`--yeniden-tamamla`, model çağrısı yok); 23 cevaptan yalnız `y04` değişti. Hakem bu kusuru görmezdi: gereken bilgiyi arar, fazlalığı
+saymaz. Düzeltme aynı cevaplara bakılarak yapıldığı için v4'ün `y04`'teki sonucu bağımsız bir sınama değildir.
+
+**Sınırlılıklar.** v4, `y01` ve `y02` cevapları görüldükten sonra tasarlandı. Araç aralıksız ya da bir saatten geniş aralıkla
+çağrılırsa, ya da hiç çağrılmazsa güvence devreye girmez.
 
 **Sonuç.** –
 
