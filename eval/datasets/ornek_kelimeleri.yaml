@@ -1,5 +1,5 @@
 id: eval.ornek_kelimeleri
-version: 1
+version: 2
 description: >
   ornek_bulasmasi metriğinin kelime listesi. Few-shot örnek cevaplarında (prompts/fewshot/npc_ornekler.yaml)
   olup vakada olmayan her kelime ya bir AYIRT EDİCİ köke uyar ya da YAYGIN listesindedir; sınıflandırılmamış
@@ -10,13 +10,14 @@ description: >
   Kökler önek olarak aranır: "lakırdı" → "lakırdıları". Vakada ya da komiserin mesajında aynı köklü
   kelime varsa kök o cevap için sayılmaz.
 changelog:
+  - "v2 (28.12.2026): v6.2'nin yeni o5 cümlesi eklendi (ayırt edici: beyanname). v6.2 hiç koşmadan yazıldı."
   - "v1 (22.12.2026): ilk liste. Pilot cevapları görüldükten sonra, tam koşudan önce yazıldı."
 
 ayirt_edici_kokler:
-  [bandıralı, devlet, ecnebi, fotoğrafhane, gümrük, haşa, idarede, imzamı, kalliope, karaköy, kasımpaşa,
+  [bandıralı, beyanname, devlet, ecnebi, fotoğrafhane, gümrük, haşa, idarede, imzamı, kalliope, karaköy, kasımpaşa,
    lakırdı, memuruyum, nöbet, rıhtım, sandıklar, sistem, talimat, tramvay, usulünce, yanaştı, yunan]
 
 yaygin:
-  [ancak, anlamam, baktım, bende, bile, bileti, biner, binlerce, bunun, dokuz, ediyordu, evimdeydim, geç, gidin,
-   gittim, göndereyim, günde, herkes, konuşulur, lazımsa, ne, nereden, neresi, onunla, otuz, sabah,
-   soracaksanız, sorun, suç, söylüyorsa, uğramadım, yalanla, yanılmıştır, yıllık, çağırdılar, çıkardınız]
+  [ancak, anlamam, baktım, bende, bile, bileti, biner, binlerce, bunun, böylesine, dokuz, dün, ediyordu, evimdeydim, geceyi, geç, gidin,
+   gittim, göndereyim, günde, herkes, konuşulur, lazımsa, ne, nereden, neresi, okurum, onunla, otuz, rastlamadım, sabah,
+   soracaksanız, sorun, soruyorsanız, suç, söylüyorsa, uğramadım, yalanla, yanılmıştır, yıldır, yıllık, çağırdılar, çıkardınız]

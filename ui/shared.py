@@ -13,9 +13,10 @@ import streamlit as st
 from game.assistant import ASSISTANT_VARIANTS, DEFAULT_ASSISTANT_VARIANT
 from ui import components as ui
 
-VARIANTS = ["v1", "v2", "v3", "v4", "v5", "v6"]
+VARIANTS = ["v1", "v2", "v3", "v4", "v5", "v6", "v6.1", "v6.2"]
 DEFAULT_VARIANT = "v6"
-VARIANT_HELP = "v1 sıfır atış … v4 JSON · v5 bilgi kilitleme · v6 + hakem korumalı. Ablasyon için."
+VARIANT_HELP = ("v1 sıfır atış … v4 JSON · v5 bilgi kilitleme · v6 + hakem korumalı. Ablasyon için. "
+                "v6.1 ve v6.2: optimizasyon döngüleri.")
 ASSISTANT_HELP = "v1: rol + araç listesi · v2: + araç seçme kuralları, dayanak, kaynak, çözüm sınırı."
 
 

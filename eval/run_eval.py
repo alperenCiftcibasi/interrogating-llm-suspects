@@ -45,6 +45,7 @@ from game.pipeline import (CLASSIFIER_TEMPERATURE, GUARD_FROM_VARIANT, Step, Tur
 from game.schemas import IntentResult, JudgeResult, NpcReply, ReasoningGrade
 
 NPC_VARIANTS = ("v1", "v2", "v3", "v4", "v5", "v6")
+OPT_VARIANTS = ("v6.1", "v6.2")  # Aşama 7; yalnız --variant ile adı verilince koşar, varsayılana girmez
 INTENT_TEMPLATES = {"v1": "niyet/v1_zero_shot.md", "v2": "niyet/v2_few_shot.md",
                     "v3": "niyet/v3_few_shot_tanimli.md"}
 SUITE_VARIANTS: dict[str, tuple[str, ...]] = {
@@ -134,9 +135,10 @@ def cases_of(suite: str) -> list[Any]:
 
 def make_jobs(case: Case, suite: str, variants: list[str] | tuple[str, ...],
               ids: tuple[str, ...] | list[str] | None = None, limit: int | None = None) -> list[Job]:
-    bad = [v for v in variants if v not in SUITE_VARIANTS[suite]]
+    valid = SUITE_VARIANTS[suite] + (OPT_VARIANTS if suite in NPC_SUITES else ())
+    bad = [v for v in variants if v not in valid]
     if bad:
-        raise SystemExit(f"{suite} için geçersiz sürüm: {bad}; geçerli: {SUITE_VARIANTS[suite]}")
+        raise SystemExit(f"{suite} için geçersiz sürüm: {bad}; geçerli: {valid}")
     cases = cases_of(suite)
     if ids:
         known = {(c["id"] if isinstance(c, dict) else c.id): c for c in cases}
@@ -162,6 +164,11 @@ def _step_of(name: str, prompt: Any, res: Any) -> dict[str, Any]:
             "total_ms": res.total_ms, "attempts": res.attempts, "fallbacks": list(res.fallbacks), "error": None}
 
 
+def _first_reply(turn: TurnResult) -> str | None:
+    step = next((s for s in turn.steps if s.name == "npc"), None)
+    return (step.parsed or {}).get("cevap") if step else None
+
+
 def _run_npc(llm: LLMClient, job: Job) -> dict[str, Any]:
     v, st = job.vaka, job.ctx["state"]
     turn = TurnResult(suspect_id=v.supheli, variant=job.variant, message=v.mesaj, attached=v.durum.bu_turda)
@@ -177,7 +184,10 @@ def _run_npc(llm: LLMClient, job: Job) -> dict[str, Any]:
            "yanit": out[1].model_dump() if out and out[1] else None,
            "kapali_sir_promptta": job.ctx["kapali_sir_promptta"],
            "koruma": turn.judge.model_dump() if turn.judge else None, "koruma_hatasi": guard_err,
-           "yeniden_uretildi": turn.regenerated, "adimlar": _steps(turn.steps)}
+           "yeniden_uretildi": turn.regenerated,
+           # Atılan ilk cevap: koruma adımının haklı olup olmadığı ancak onu okuyarak anlaşılır.
+           "ilk_cevap": _first_reply(turn) if turn.regenerated else None,
+           "adimlar": _steps(turn.steps)}
     if out is None:
         rec["hata"] = turn.steps[-1].error
     return rec

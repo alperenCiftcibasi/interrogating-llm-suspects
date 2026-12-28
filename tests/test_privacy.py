@@ -14,8 +14,8 @@ import pytest
 
 from game.case import judge_view, npc_view, player_view
 
-VARIANTS = ["v1", "v2", "v3", "v4", "v5", "v6", "v6.1"]
-LOCKED = ["v5", "v6", "v6.1"]
+VARIANTS = ["v1", "v2", "v3", "v4", "v5", "v6", "v6.1", "v6.2"]
+LOCKED = ["v5", "v6", "v6.1", "v6.2"]
 UNLOCKED = ["v1", "v2", "v3", "v4"]
 
 

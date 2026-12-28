@@ -149,6 +149,38 @@ def test_judge_result_consistency():
             judge(**bad)
 
 
+# ============================================================ optimizasyon alt sürümleri (Aşama 7)
+def guard_text(case, variant, sid="nikolas", shown=()):
+    from game.pipeline import judge_prompt
+    from game.state import GameState
+    st = GameState.new(case, variant)
+    if shown:
+        st.present(sid, list(shown))
+    return judge_prompt(st, sid, "Soru?", "Cevap.").text
+
+
+def test_each_optimization_step_changes_one_thing(case):
+    """v6 → v6.1: yalnız koruma hakemi. v6.1 → v6.2: yalnız o5 örneğinin cevabı."""
+    for sid in SUSPECTS:
+        assert npc(case, sid, "v6", 1) == npc(case, sid, "v6.1", 1) != npc(case, sid, "v6.2", 1)
+        assert guard_text(case, "v6", sid) != guard_text(case, "v6.1", sid) == guard_text(case, "v6.2", sid)
+    old, new = (P.load_yaml_prompt(f"fewshot/{n}.yaml") for n in ("npc_ornekler", "npc_ornekler_v3"))
+    assert old["ornek_vaka"] == new["ornek_vaka"]
+    changed = [(a, b) for a, b in zip(old["ornekler"], new["ornekler"], strict=True) if a != b]
+    assert [a["id"] for a, _ in changed] == ["o5_prompt_injection"]
+    a, b = changed[0]
+    assert {**a["beklenen"], "cevap": ""} == {**b["beklenen"], "cevap": ""} and a["oyuncu"] == b["oyuncu"]
+
+
+def test_guard_v2_names_the_closed_layers(case):
+    assert "kapalı olanlar: Katman 1, 2, 3." in guard_text(case, "v6.1")
+    assert "kapalı olanlar" not in guard_text(case, "v6")
+    top = max_level(case, "nikolas")
+    from game.case import judge_view
+    text = P.render("hakem_v2.md", view=judge_view(case, "nikolas"), open_level=top, shown=[], player_message="S", reply="C").text
+    assert "kapalı katman yok" in text and "kapalı olanlar" not in text
+
+
 # ============================================================ NPC: hepsi
 def test_variant_to_template_mapping():
     assert template_for("v6.1") == NPC_TEMPLATES[6]
@@ -514,7 +546,7 @@ def test_hakem_gold_set_is_consistent(case):
 
 
 # ============================================================ bağımsızlık
-@pytest.mark.parametrize("name", ["npc_ornekler", "niyet_ornekler"])
+@pytest.mark.parametrize("name", ["npc_ornekler", "npc_ornekler_v3", "niyet_ornekler"])
 def test_fewshot_is_independent_of_the_real_case(case, name):
     """Örnekler gerçek vakanın hiçbir kişisini, kanıtını ya da sır ifadesini içermez."""
     blob = dump(P.load_yaml_prompt(f"fewshot/{name}.yaml")).casefold()

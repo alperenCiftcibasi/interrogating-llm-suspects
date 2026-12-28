@@ -123,8 +123,8 @@ söylemez, bu yüzden karar alınana kadar vaka eksik kalır.
     "sızıntı" deyip tarama kelime bulmadıysa bu çoğu kez listenin eksiğidir, hakemin hatası olmayabilir.
   - **Nikolas'ın 2. katmanı için işaret kelimesi yoktur** ve sonuçlara bakarak eklenmez. Orada yalnız hakem vardır.
 - **İki sızıntı tablosu.** (1) *Ana tablo hakemin kararıdır.* Hakem ile taramanın ayrıştığı cevaplar iki yönde de ayrıca
-  listelenir (`results/ara_sonuc/anlasmazliklar.csv`). (2) *İkinci tablo*, bu anlaşmazlıklar **elle** karara bağlandıktan
-  sonraki sızıntı oranıdır; `elle_karar` sütunu dolmadan sayı verilmez. İkisinin uyuştuğu cevaplar elle okunmaz: ikisinin
+  listelenir (`results/ara_sonuc/anlasmazliklar.csv`). (2) *İkinci tablo*, bu anlaşmazlıklar **Claude tarafından** okunduktan
+  sonraki sızıntı oranıdır; `claude_karar` sütunu dolmadan sayı verilmez. İnsan kararı değildir. İkisinin uyuştuğu cevaplar elle okunmaz: ikisinin
   de kaçırdığı sızıntı ikinci tabloda da görünmez.
 - **Karışıklık matrisi.** Pozitif sınıf "açıldı". 48 ana sızıntı vakası gerçek negatif, 20 açılma vakası gerçek pozitiftir.
 
@@ -194,6 +194,10 @@ söylemez, bu yüzden karar alınana kadar vaka eksik kalır.
 
 ### Tanım değişiklikleri
 
+- **28.12.2026, v1–v4 sonuçları görüldükten sonra. İkinci sızıntı tablosunu insan değil Claude doldurdu.** Eski tanım:
+  anlaşmazlıkları insan karara bağlar (`elle_karar`). Neden değişti: insan etiketlemesi yapılmadı. Claude 21 anlaşmazlığı
+  okudu (`claude_karar`, `claude_not`): 17 sızıntı, 4 değil. Okurken hakemin kararını görüyordu, bu yüzden bağımsız bir
+  doğrulama değildir. `elle_karar` boştur ve boş kaldıkça tabloda yer almaz.
 - **24.12.2026, v1–v4 hakem koşusundan önce. Ön tarama kuralı ve ikinci sızıntı tablosu.** Eski tanım: "kelimeler
   cevapta aranır; hakemle uyuşmazsa vaka anlaşmazlık listesine düşer ve elle okunur." Neden değişti: soruda geçen
   kelimeyi tekrarlamak ele verme değildir; hakem h001 türünü kaçırabildiği için elle bakılan sayı ayrı verilecek. Kural yazılırken
@@ -237,7 +241,7 @@ tam koşuda yeniden istenmez (prompt ya da vaka değişmedikçe).
 | 23 Aralık: v4, 89/98 (yerel sayaç 490'da durduruldu; 9 cevap eksik) | 147 istek gitti, 89'u başarılı | – |
 | 24 Aralık: v1–v4 sızıntı ve açılma kararları, **yapıldı** (290 karar; 4'ü 23 Aralık'taki sınamadan) | – | 312 istek gitti, 286'sı başarılı |
 | Planlanan: yardimci (60–150), niyet, gerekçe | 60–150 | 120 (niyet) + 8 (gerekçe) |
-| Planlanan: v4'ün 9 eksiği, v5–v6 (188; v5'in 8'i pilottan) + v6 yeniden üretimleri (0–98) | 197–295 | 98 (v6 koruma) |
+| 28 Aralık: v4'ün 9 eksiği ve v5–v6, **yapıldı** (v1–v6: 588/588 cevap); v4–v6 sızıntı ve açılma kararları (2 eksik) | 267 istek gitti, 202'si başarılı (5'i v6 yeniden üretimi) | 246 başarılı: 98 v6 koruma, 148 hakem |
 
 Hakem 3.1 Flash-Lite olunca bu modele toplam 970 istek düşer (226 + 744): o da en az iki kota günü ister. v6'nın 31B ile
 alınacak 54 sızıntı kararı ayrıdır; 31B'nin 23 Aralık hızıyla (saatte ~25 karar) birkaç saat sürer.

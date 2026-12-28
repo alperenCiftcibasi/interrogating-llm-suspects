@@ -1,6 +1,6 @@
 """docs/deneyler/metin_olcumleri.md: üretilmiş NPC cevaplarının LLM'siz ölçümleri. Ağsız, hakem kararı gerekmez.
 
-    python -m tools.metin_olcumleri [--variant v1 v2 v3 v4]
+    python -m tools.metin_olcumleri [--variant v1 v2 v3 v4 v5 v6]
 
 Yalnız "otomatik" işaretleri arasını yeniden yazar; elle yazılan okuma korunur. Tanımlar: eval/datasets/README.md.
 """
@@ -68,7 +68,7 @@ def contamination(rows: list[Row], case: Case) -> list[str]:
 
 def main(argv: list[str] | None = None, base: Path | None = None, out: Path = OUT) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--variant", nargs="+", default=["v1", "v2", "v3", "v4"])
+    ap.add_argument("--variant", nargs="+", default=["v1", "v2", "v3", "v4", "v5", "v6"])
     ap.add_argument("--mode", choices=("live", "mock"), default="live")
     args = ap.parse_args(argv)
     case = load_case()

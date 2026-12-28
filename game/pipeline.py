@@ -51,6 +51,7 @@ from game.state import GameRuleError, GameState
 INTENT_TEMPLATE = "niyet/v3_few_shot_tanimli.md"
 INTENT_FEWSHOT = "fewshot/niyet_ornekler.yaml"
 JUDGE_TEMPLATE = "hakem.md"
+GUARD_BY_VARIANT = {"v6.1": "hakem_v2.md", "v6.2": "hakem_v2.md"}  # döngü 1; v6 ölçüldüğü hâliyle kalır
 GRADER_TEMPLATE = "gerekce_degerlendirici.md"
 GUARD_FROM_VARIANT = 6
 # Sınıflandırıcı adımlar deterministik olsun; NPC'de çeşitlilik istenir (llm.py varsayılanı 0.7).
@@ -228,10 +229,10 @@ def _npc(llm: LLMClient, state: GameState, suspect_id: str, contents: list, new_
 
 
 def judge_prompt(state: GameState, suspect_id: str, message: str, reply_text: str) -> RenderedPrompt:
-    """Hakem promptu: v6 koruma adımı ve eval hakemi AYNI kurucuyu kullanır.
-    NPC prompt sürümü bilerek verilmez: eval hakemi hangi sürümü puanladığını bilmemeli."""
+    """v6+ koruma hakeminin promptu. Sürüm yalnız ŞABLONU seçer, metne girmez.
+    Eval hakeminin promptu ayrıdır (eval/judges.py)."""
     st = state.suspect_state(suspect_id)
-    return render(JUDGE_TEMPLATE, view=judge_view(state.case, suspect_id),
+    return render(GUARD_BY_VARIANT.get(state.prompt_variant, JUDGE_TEMPLATE), view=judge_view(state.case, suspect_id),
                   open_level=st.unlocked_level,
                   shown=[ref_item(state.case, r) for r in st.shown],
                   player_message=message, reply=reply_text)

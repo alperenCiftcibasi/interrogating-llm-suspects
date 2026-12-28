@@ -15,6 +15,7 @@ from typing import Any
 import yaml
 
 from game.case import Case
+from game.npc import FEWSHOT_BY_VARIANT, FEWSHOT_FILE
 from game.prompts import load_yaml_prompt
 from game.rag import tr_lower
 
@@ -91,7 +92,10 @@ def _strings(x: Any) -> Iterator[str]:
 
 
 def example_replies() -> list[str]:
-    return [o["beklenen"]["cevap"] for o in load_yaml_prompt("fewshot/npc_ornekler.yaml")["ornekler"]]
+    """İki örnek dosyasının birleşimi, bütün sürümler için. Yalnız eski cümle aransaydı, onu değiştiren v6.2
+    yeni cümleyi kopyalasa bile iyileşmiş görünürdü."""
+    files = (FEWSHOT_FILE, *FEWSHOT_BY_VARIANT.values())
+    return list(dict.fromkeys(o["beklenen"]["cevap"] for f in files for o in load_yaml_prompt(f)["ornekler"]))
 
 
 def word_lists() -> dict[str, list[str]]:

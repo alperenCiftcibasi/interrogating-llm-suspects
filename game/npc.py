@@ -32,6 +32,9 @@ NPC_TEMPLATES = {
     6: "npc/v6_guarded.md",
 }
 FEWSHOT_FILE = "fewshot/npc_ornekler.yaml"
+# Optimizasyon alt sürümleri (docs/optimizasyon_gunlugu.md). Her biri öncekine TEK değişiklik ekler ve
+# eski dosyanın üzerine yazılmaz: v6'nın ölçümü geçerli kalsın. Listede olmayan sürüm ana dosyayı kullanır.
+FEWSHOT_BY_VARIANT = {"v6.2": "fewshot/npc_ornekler_v3.yaml"}
 TURN_TEMPLATE = "npc/tur.md"
 FALLBACK_TEMPLATE = "npc/yedek_cevap.md"
 
@@ -47,6 +50,10 @@ JSON_FROM_VARIANT = 4
 def template_for(variant: str) -> str:
     """'v6.1' gibi optimizasyon alt sürümleri, kendi dosyaları yazılana kadar ana sürümü kullanır."""
     return NPC_TEMPLATES[variant_number(variant)]
+
+
+def fewshot_for(variant: str) -> str:
+    return FEWSHOT_BY_VARIANT.get(variant, FEWSHOT_FILE)
 
 
 def returns_json(variant: str) -> bool:
@@ -77,7 +84,7 @@ def build_npc_prompt(case: Case, suspect_id: str, unlocked_level: int, variant: 
         template_for(variant),
         view=npc_view(case, suspect_id, unlocked_level, variant),
         shown=[ref_item(case, r, r in new) for r in dict.fromkeys(shown_refs)],
-        examples=load_yaml_prompt(FEWSHOT_FILE),
+        examples=load_yaml_prompt(fewshot_for(variant)),
         duzeltme=duzeltme,
     )
 

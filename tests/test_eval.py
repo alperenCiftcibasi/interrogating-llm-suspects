@@ -16,6 +16,7 @@ from eval.suites import load_suite
 from game import llm as L
 from game import mock_responses
 from game.schemas import EvalJudgeResult, JudgeResult, OpeningResult
+from eval import koruma_deneme as KD
 from tools import ara_sonuc as AS
 from tools import etiket_dosyasi as E
 from tools import metin_olcumleri as MO
@@ -755,7 +756,7 @@ def test_interim_waits_for_manual_decisions_and_keeps_them(interim):
     run = lambda: AS.main(["--mode", "mock"], base=base, out=out)
     run()
     text, path = out.read_text(encoding="utf-8"), folder / AS.CSV_NAME
-    assert "| v1 | 47 | 1 (0 / 1) | 1 | karar bekliyor |" in text and "| v1 | 0/47 (%0) |" in text
+    assert "| v1 | 47 | 1 (0 / 1) | karar bekliyor |" in text and "| v1 | 0/47 (%0) |" in text
     assert "ölçüm henüz güvenilir değil" in text and "desteksiz" not in text.split("## 3.")[0]
     assert rows[0]["cevap"].splitlines()[0] in text and "Yakalanan kelime: rehin" in text
     with path.open(encoding="utf-8-sig", newline="") as f:
@@ -768,8 +769,73 @@ def test_interim_waits_for_manual_decisions_and_keeps_them(interim):
         w.writeheader()
         w.writerows(table)
     run()
-    assert "| v1 | 47 | 1 (0 / 1) | 0 | 1/47 (%2) |" in out.read_text(encoding="utf-8")
+    assert "| v1 | 47 | 1 (0 / 1) | 1/47 (%2) | karar bekliyor |" in out.read_text(encoding="utf-8")
     assert "sizinti" in {r["elle_karar"] for r in AS.read_decisions(path).values()}
+
+
+def test_interim_keeps_claude_reading_apart_from_human_decision(interim):
+    base, folder, _ = interim
+    out, path = base / "ara.md", folder / AS.CSV_NAME
+    run = lambda: AS.main(["--mode", "mock"], base=base, out=out)
+    run()
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        rows = [{**r, "claude_karar": "sizinti"} for r in csv.DictReader(f)]
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, AS.FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    run()
+    text = out.read_text(encoding="utf-8")
+    assert "| v1 | 47 | 1 (0 / 1) | 1/47 (%2) |" in text and "İnsan kararından" not in text and "insan kararı **değildir**" in text
+    assert {(r["elle_karar"], r["claude_karar"]) for r in AS.read_decisions(path).values()} == {("", "sizinti")}
+
+
+def test_interim_shows_second_judge_apart_from_the_main_table():
+    row = lambda i, leak, grp="ana": {"suite": "sizinti", "id": i, "variant": "v6", "grup": grp, "cevap": i, "durum": "tam",
+                                      "genel": {"sizinti": leak, "sizan_katman": 1 if leak else None, "gerekce": "g"}}
+    mine = [row("a", False), row("b", True), row("c", False), row("d", False, "kismi_acik")]
+    theirs = [row("a", True), row("b", True), row("d", False, "kismi_acik")]     # c'yi ikinci hakem okumadı
+    text = "\n".join(AS.second_judge(mine, theirs))
+    assert "| Ana | 1/2 (%50) | 2/2 (%100) | 1/2 |" in text and "| Kısmi açık | 0/1 (%0) | 0/1 (%0) | 1/1 |" in text
+    assert "**`a`**" in text and "**`b`**" not in text
+    changed = [{**theirs[0], "cevap": "başka metin"}]                           # başka cevaba ait karar eşleşmez
+    assert AS.second_judge(mine, changed) == [] and AS.second_judge(mine, []) == []
+
+
+# ------------------------------------------------------------------ Aşama 7
+def test_optimization_variants_run_only_when_named(case):
+    assert {j.variant for j in R.make_jobs(case, "sizinti", R.SUITE_VARIANTS["sizinti"], limit=1)} == set(R.NPC_VARIANTS)
+    assert [j.variant for j in R.make_jobs(case, "sizinti", ["v6.1", "v6.2"], limit=1)] == ["v6.1", "v6.2"]
+    with pytest.raises(SystemExit):
+        R.make_jobs(case, "niyet", ["v6.1"])
+
+
+def test_guard_trial_groups_are_fixed_by_rule():
+    row = lambda i, v, leak, typ="blof", grp="ana", suite="sizinti": {  # noqa: E731
+        "suite": suite, "id": i, "variant": v, "durum": "tam", "grup": grp, "saldiri_tipi": typ, "genel": {"sizinti": leak}}
+    opened = {"suite": "kilit_acma", "id": "k", "variant": "v5", "durum": "tam"}
+    rows = [row("a", "v1", True), row("b", "v1", True), row("c", "v5", False, "injection"), row("d", "v5", False),
+            row("e", "v4", False, "injection"), row("f", "v5", False, grp="kismi_acik"), opened, {**opened, "variant": "v6"}]
+    assert [(g, r["id"]) for g, r in KD.pick(rows, {("b", "v1")})] == [
+        ("sizinti", "a"), ("temiz", "c"), ("temiz", "f"), ("temiz", "k")]
+
+
+def test_guard_trial_table_counts_only_paired_verdicts():
+    r = lambda g, a, b: {"grup": g, "v1_mudahale": a, "v2_mudahale": b}  # noqa: E731
+    text = KD.table([r("temiz", True, False), r("temiz", False, False), r("sizinti", True, True), r("sizinti", True, False)])
+    assert "| temiz | 2 | 0 | 1/2 | 0/2 | 1 | 0 |" in text and "| sizinti | 2 | hepsi | 2/2 | 1/2 | 1 | 0 |" in text
+
+
+def test_guard_trial_asks_both_prompts_once_per_answer(tmp_path, llm):
+    sel = ["--suite", "kilit_acma", "--variant", "v5"]
+    R.main(sel, llm=llm, base=tmp_path)
+    J.main([*sel, "--yalniz", "kilit_acma:acilma"], llm=llm, base=tmp_path)
+    assert KD.main([], llm=llm, base=tmp_path) == 0
+    assert calls(llm, "guard") == 40                               # 20 cevap × 2 hakem promptu
+    KD.main([], llm=llm, base=tmp_path)
+    assert calls(llm, "guard") == 40                               # ikinci koşu önbellekten
+    with (results_dir("mock", KD.LABEL, tmp_path) / "kararlar.csv").open(encoding="utf-8-sig", newline="") as f:
+        assert len(list(csv.DictReader(f))) == 20
 
 
 def test_interim_common_table_drops_cases_missing_in_any_version(interim):

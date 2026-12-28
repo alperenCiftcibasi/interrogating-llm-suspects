@@ -96,8 +96,9 @@ python -m eval.judges --suite sizinti --variant v5 --limit 5 [--plan] [--mode li
 python -m eval.hakem_deneme --altin                # altın vakalarda karar ile beklenen etiket (ağsız; --uyum: 31B ile uyum)
 python -m eval.hakem_deneme --plan                 # hakem denemesi, 23 karar; kararlar KAPALI_*.jsonl
 python -m eval.judges --suite sizinti kilit_acma tutarlilik --variant v1 v2 v3 --mode live --onay --sure 8   # tam hakem, süre sınırlı
+python -m eval.koruma_deneme --plan               # döngü 1: koruma hakemi v1 ile v2 aynı hazır cevaplarda (v6.1)
 python -m tools.etiket_dosyasi                     # kör etiket CSV'si (doldurulmadı; dolu dosyanın üzerine yazmaz)
-python -m tools.ara_sonuc                          # v1–v4 ara sonucu + anlasmazliklar.csv (elle_karar'ı insan doldurur), ağsız
+python -m tools.ara_sonuc                          # v1–v6 ara sonucu + anlasmazliklar.csv (claude_karar: Claude okudu, insan kararı değil), ağsız
 python -m eval.analyze [--klasor pilot]            # 3) CSV ve grafikler, ağsız (metrik tanımları: eval/datasets/README.md)
 python -m eval.run_eval --pilot --plan             # pilot: 8 vaka × v1, v5
 ```
