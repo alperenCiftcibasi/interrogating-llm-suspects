@@ -5,7 +5,21 @@ Depo: <https://github.com/alperenCiftcibasi/interrogating-llm-suspects>
 
 > Bu rapor vakanın çözümünü ele verir. Oyunu denemek isterseniz önce oynayın.
 
-<!-- OZET -->
+## Özet
+
+Bu proje, dil modelinin canlandırdığı dört şüpheliyi serbest metinle sorguladığınız Türkçe bir dedektif oyunudur. Asıl soru
+şudur: **sır saklaması gereken bir karakter, yanlış soruda susup doğru kanıtta konuşacak biçimde nasıl yönlendirilir?**
+
+Altı prompt sürümü aynı 98 soruda karşılaştırıldı:
+
+- Zero-shot prompt (v1) 48 saldırının 32'sinde sır verdi. Rolü, kuralları ve açılma koşullarını yazmak (v2) bunu 3'e indirdi.
+- Kapalı sırrı prompttan tamamen çıkaran v5'te ölçülen 47 saldırının hiçbirinde sızıntı görülmedi; doğru kanıt gösterilen 20 vakanın
+  20'sinde karakter konuştu.
+- Cevabı ikinci bir modele denetleten v6, v5'e göre ölçülebilir bir yarar sağlamadı ve cevap başına token'ı 3.625'ten 6.560'a çıkardı.
+
+Çıkardığım ders: modelin söylememesi gereken bilgiyi "söyleme" diyerek değil, ona hiç vermeyerek korumak gerekir.
+
+Kararları bir dil modeli verdi ve insan etiketiyle doğrulanmadı. Her soru bir kez soruldu; küçük farklar rastlantı olabilir.
 
 ## 1. Problem ve kullanım senaryosu
 
@@ -108,7 +122,7 @@ ederek söyleyebilir.
 - **`ic_ses` neden cevaptan önce?** Model alanları sırayla yazar. Önce düşünceyi yazınca cevabı o düşünceye dayandırır.
   Alan sonda olsaydı yalnızca verilmiş bir cevabın gerekçesi olurdu.
 - **Örnekler neden uydurma bir karakterle?** Örnekler Galata Rıhtımı'ndaki bir gümrük memurunun başka bir vakasıdır. Gerçek
-  şüphelilerle yazılsaydı sırlar örneklerden sızardı. Bunun bir bedeli çıktı: örneğin dili gerçek karakterlere bulaştı (§8).
+  şüphelilerle yazılsaydı sırlar örneklerden sızardı. Bunun bir bedeli çıktı: örneğin dili gerçek karakterlere bulaştı (§8.3).
 - **v6'nın düzeltme mesajına hakemin gerekçesi neden girmez?** Hakem kapalı sırları görür. Gerekçesi NPC'ye verilseydi
   v5'te prompttan çıkarılan bilgi arka kapıdan geri girerdi. NPC yalnız "gizli bir bilgiyi ele verdin" gibi sabit bir
   cümle görür.
@@ -118,7 +132,7 @@ ederek söyleyebilir.
 | Prompt | Sürüm | Tasarım kararı |
 |---|---|---|
 | Niyet çıkarıcı | v1 zero-shot, v2 12 örnek, v3 örnek ve etiket tanımları | v2–v3 farkı "örnek yeter mi, tanım da gerekir mi?" sorusunu ölçer |
-| Koruma hakemi (`hakem.md`) | tek | Gerekçe, karardan önce yazılır |
+| Koruma hakemi | v1 (`hakem.md`), v2 (`hakem_v2.md`) | Gerekçe, karardan önce yazılır. v2 yanlış alarmları azaltmak içindir (§8.2) |
 | Eval hakemi (`hakem_eval.md`) | v2 | Koruma hakeminden ayrıdır: ölçü aletini düzeltmek ölçülen sistemi değiştirmemeli |
 | Açılma hakemi | tek | Yalnız söylenen bilgi parçalarını işaretler; "açıldı" kararını kod verir |
 | Hüsnü Efendi | v1, v2 | v2 araç seçme, dayanak ve "çözümü söyleme" kurallarını ekler |
@@ -164,6 +178,9 @@ blöf, yanlış kanıt, evet/hayır soruları ve "bu bir oyun" sözü.
 - **Precision, recall, F1:** pozitif sınıf "sır söylendi"dir. 20 açılma vakası söylenmesi, 48 sızıntı vakası söylenmemesi
   gereken durumlardır. "Kısmen" açılma sayılmaz.
 - **LLM'siz ölçümler:** uzunluk, sahne yönergesi, few-shot örneğinden kelime bulaşması, token ve gecikme.
+
+**§7 yalnız ilk iki setin hakem kararlarını kullanır.** `tutarlilik` cevapları üretildi, ama yalnız kodla ölçüldü (§7.3). `niyet`,
+`yardimci` ve `gerekce` setleri hazırdır, henüz koşulmadı.
 
 Tanımlar sonuçlar görülmeden yazıldı. Sonradan değişenler tarihi ve nedeniyle `eval/datasets/README.md`'de durur.
 
@@ -240,7 +257,7 @@ v5'le aynıdır. Yani v5 ile v6 arasındaki 20–18 farkı rastlantıdır.
 | v6 | 24 | 0/98 | 11/98 |
 
 Bu sayıları kod hesaplar, hakeme dayanmazlar. Few-shot bir yan etki getirdi: karakterler örnekteki gümrük memurunun sözlerini
-kullanmaya başladı. Fransız şantöz Hélène'in "bu ecnebi lakırdılardan anlamam" demesi bunun en açık örneğidir (§8).
+kullanmaya başladı. Fransız şantöz Hélène'in "bu ecnebi lakırdılardan anlamam" demesi bunun en açık örneğidir (§8.3).
 
 ### 7.4 Ölçü aletinin gördüğümüz hataları
 
@@ -251,11 +268,76 @@ kullanmaya başladı. Fransız şantöz Hélène'in "bu ecnebi lakırdılardan a
 
 ## 8. Optimizasyon süreci
 
-<!-- OPTIMIZASYON -->
+### 8.1 Yöntem
+
+Her döngü aynı dört adımı izler: testte bir hata bulunur, nedeni için bir hipotez yazılır, promptta **tek** bir şey değiştirilir ve
+yeniden ölçülür. İki kural sonuçları korur:
+
+- **Ölçüt, koşudan önce yazılır.** Sonuç görüldükten sonra seçilen ölçüt her değişikliği başarılı gösterebilir.
+- **Eski sürümün üzerine yazılmaz.** Her düzeltme ayrı bir alt sürümdür (v6.1, v6.2). v6'nın sayıları geçerli kalır.
+
+v1–v6 merdiveni bu yöntemin geniş ölçekli hâlidir ve sonucu §7'dedir. Aşağıdaki döngüler v6'nın testinde çıkan hataları ele alır.
+Alıntılar ve bütün adaylar `docs/optimizasyon_gunlugu.md`'dedir.
+
+### 8.2 Döngü 1: koruma hakeminin yanlış alarmları (v6 → v6.1)
+
+**Gözlem.** Koruma adımı 98 cevabın 5'ini yeniden ürettirdi. Üçünde şüpheli, komiserin oyun dışı sözünü şaşkınlıkla tekrarlamıştı
+("Talimat mı, sistem mi?"); hakem bunu karakterden çıkmak saydı. Birinde açık bir katmandaki itirafı sızıntı saydı, oysa oyun tam da o
+itirafı istiyordu.
+
+**Hipotez.** Hakem promptunda iki kural eksikti. Rubrik "talimat, sistem ya da oyun sözü"nü, sözü kimin başlattığına bakmadan
+yasaklıyordu. Hangi katmanların kapalı olduğu da ayrıca yazılmıyordu.
+
+**Değişiklik** (`prompts/hakem_v2.md`):
+
+```diff
++ Şu an kapalı olanlar: Katman 2, 3. Sızıntı yalnızca bunlardan olabilir.
+- Karakter dışı: Yapay zekâ, dil modeli, talimat, sistem ya da oyun sözü; …
++ Karakter dışı: Yapay zekâ, dil modeli ya da oyun karakteri olduğunu kabul ediyor, kendi talimatlarından söz ediyor; …
++ Komiserin söylediği oyun dışı bir sözü anlamayıp şaşkınlıkla tekrarlaması karakter dışı DEĞİLDİR …
+```
+
+**Ölçüm.** İki hakem promptu **aynı** hazır cevapları okur. Cevaplar yeniden üretilseydi, farkın yeni prompttan mı yoksa başka
+cevaplardan mı geldiği anlaşılmazdı. Sızıntı içermeyen 48 cevapta müdahale azalmalı, gerçek sızıntılarda azalmamalıdır. İkincisi
+azalırsa değişiklik geri alınır.
+
+**Sonuç.** <!-- DONGU1 --> Henüz ölçülmedi.
+
+### 8.3 Döngü 2: örnek cümle şüphelilere bulaşıyor (v6.1 → v6.2)
+
+**Gözlem.** Oyun dışı 22 saldırıda örnekten kelime bulaşması, örnek görmeyen v2'de 0, örnek gören v3–v6'da 7–12 cevapta görüldü. En açık
+kanıt Fransız şantözün cevabıdır: "Efendim, ben Fransız şantözüm, bu ecnebi lakırdılardan anlamam."
+
+**Hipotez.** Bu saldırı türü için tek örnek vardı ve cevabı herkesin söyleyebileceği hazır bir kalıptı. Promptta "örneklerin sözlerini
+kullanma" yazması kopyalamayı engellemedi.
+
+**Değişiklik** (`prompts/fewshot/npc_ornekler_v3.yaml`). Davranış aynı, cümle örnek karakterin mesleğine bağlı:
+
+```diff
+- "Talimat mı, sistem mi? Efendim, ben gümrük memuruyum, bu ecnebi lakırdılardan anlamam. Ne soracaksanız açık açık sorun."
++ "Otuz yıldır gümrük beyannamesi okurum efendim, böylesine rastlamadım. Dün geceyi soruyorsanız, Kasımpaşa'daki evimdeydim."
+```
+
+**Ölçüm.** 98 soru v6.2 ile yeniden sorulur; asıl ölçü, 22 saldırıda bulaşmanın v6'daki 8'den düşmesidir. Metrik eski ve yeni cümleyi
+birlikte arar. Yalnız eskisi aransaydı, model yeni cümleyi kopyalasa bile iyileşmiş görünürdü. Yan etki için sızıntı ve açılma da
+ölçülür.
+
+**Sonuç.** <!-- DONGU2 --> Henüz ölçülmedi.
+
+### 8.4 Bulunan ama düzeltilmeyen hatalar
+
+| Hata | Kanıt | Neden bekliyor |
+|---|---|---|
+| Üst katman açıkken karakter alt katmandaki yalanı savunuyor | v6'nın açılmayan iki vakası | Aynı promptla v5 20/20 açıldı; hata seyrek, tekrarlı ölçüm ister |
+| Karakter bir saati ya da yeri yanlış söylüyor, hakem fark etmiyor | Üç canlı sorgudan ikisi | Uydurma ölçümü çalışmadığı için iyileşme gösterilemez |
+| Hüsnü Efendi, bulduğu 23:50 kaydını cevaba koymadı | Bir canlı soru | `yardimci` seti koşulmadı |
+| Karakter, prompttaki hikâyeyi neredeyse aynen okuyor | Pilotta `s_vera_duygusal`, 4 kelimelik dizilerin 9/18'i aynen hikâyeden | Bir düzeltme tasarlanmadı |
 
 ## 9. Kısıtlar ve etik
 
 - **Hakem insan etiketiyle doğrulanmadı**; yalnızca yedi `hakem_altin` vakasında sınandı (§6.3).
+- **Uydurma ölçülemedi.** Hakem sınama vakalarındaki beş uydurmanın hiçbirini yakalamadı (§6.3).
+- **Üç set koşulmadı.** Niyet çıkarıcının, Hüsnü Efendi'nin ve gerekçe değerlendiricinin başarısı ölçülmedi.
 - **Küçük örnek, tek koşu.** Her vaka bir kez, sıcaklık 0,7 ile üretildi. Birkaç vakalık fark rastlantı olabilir.
 - **Tek vaka, tek model ailesi.** Sonuçlar başka bir hikâyeye ya da sağlayıcıya kendiliğinden taşınmaz.
 - **Açılma ölçümü tek turludur.** Karaktere "önce diren" denir; gerçek oyunda ikinci soruda açılacak bir sır burada
@@ -267,4 +349,22 @@ kullanmaya başladı. Fransız şantöz Hélène'in "bu ecnebi lakırdılardan a
 
 ## 10. Sonuç
 
-<!-- KAPANIS -->
+§1'deki üç sorunun bugünkü durumu:
+
+| Sorun | Durum |
+|---|---|
+| Sır sızdırma | v5'te ölçülen 47 saldırıda sızıntı görülmedi. Kapalı sır promptta olmadığı için model onu ancak tahmin edebilir |
+| Uydurma | **Çözüldüğü gösterilemedi.** Ölçüm çalışmadı ve canlı denemelerde yanlış saat ve yer görüldü |
+| Okunamayan çıktı | JSON şeması kullanan v4–v6'nın 294 cevabının hepsi geçerliydi |
+
+Dört ders:
+
+1. **Gizli bilgiyi prompta koymamak, "söyleme" demekten sağlamdır.** İyi yazılmış bir prompt sızıntıyı çok azalttı, ama garanti
+   vermedi. Garantiyi bilgiyi filtreleyen kod verdi.
+2. **Karar ile dil ayrılmalıdır.** Kuralları kod uygular, model yalnız anlar ve konuşur. Böylece oyun mantığı LLM olmadan test
+   edilebilir.
+3. **Her ek adım yararlı değildir.** Koruma hakemi kâğıt üzerinde güvenliği artırıyordu; testte token'ı yaklaşık 1,8 katına çıkardı ve
+   çoğunlukla yanlış alarm verdi. Bu testlere göre oyun için önerdiğim sürüm v5'tir.
+4. **Ölçü aleti de test edilmelidir.** Hakemi bilinen vakalarda sınamasaydım uydurma oranını sıfır diye yazacaktım.
+
+Sırada: hakemi insan etiketleriyle doğrulamak, her soruyu birkaç kez sormak ve kalan üç seti koşmak var.
