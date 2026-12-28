@@ -96,6 +96,10 @@ pip install -r requirements.txt
 copy .env.example .env              # Git Bash: cp .env.example .env
 ```
 
+PowerShell `Activate.ps1`'i engellerse sanal ortamı etkinleştirmeden de çalışır: komutlarda `python` yerine
+`.venv\Scripts\python.exe`, `streamlit` yerine `.venv\Scripts\streamlit.exe` yazın. Streamlit ilk açılışta e-posta sorarsa
+boş bırakıp Enter'a basabilirsiniz.
+
 `.env` içinde iki satır önemlidir:
 
 - `GEMINI_API_KEY`: [Google AI Studio](https://aistudio.google.com/apikey)'dan alınan anahtar. Ücretsiz katman yeterlidir.

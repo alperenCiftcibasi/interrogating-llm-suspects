@@ -1,0 +1,3 @@
+# CSV'ler bayt bayt saklanır. Cevapların içinde satır sonu var; git onları CRLF'ye çevirince
+# tools/ara_sonuc.py "cevap değişmiş" deyip duruyordu (temiz kurulumda bulundu, 28.12.2026).
+*.csv -text

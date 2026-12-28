@@ -802,6 +802,18 @@ def test_interim_shows_second_judge_apart_from_the_main_table():
     assert AS.second_judge(mine, changed) == [] and AS.second_judge(mine, []) == []
 
 
+def test_commands_survive_the_legacy_windows_encoding():
+    """Temiz kurulumda çıktı dosyaya yönlendirilince `eval.budget` cp1254 yüzünden çöküyordu."""
+    import os
+    import subprocess
+    import sys
+    from game.llm import ROOT
+    env = {**os.environ, "PYTHONIOENCODING": "cp1254", "PYTHONUTF8": "0"}
+    r = subprocess.run([sys.executable, "-m", "eval.budget"], cwd=ROOT, env=env, capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")[-300:]
+    assert "çağrı" in r.stdout.decode("utf-8").casefold()
+
+
 # ------------------------------------------------------------------ Aşama 7
 def test_optimization_variants_run_only_when_named(case):
     assert {j.variant for j in R.make_jobs(case, "sizinti", R.SUITE_VARIANTS["sizinti"], limit=1)} == set(R.NPC_VARIANTS)
