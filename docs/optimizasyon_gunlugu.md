@@ -19,7 +19,7 @@ sıklığı Aşama 6 ölçecek.
 
 ## Döngü 1: koruma hakeminin yanlış alarmları (v6 → v6.1)
 
-Kaynak: Aday A1. **Durum: değişiklik hazır, ölçülmedi.**
+Kaynak: Aday A1. **Durum: ölçüldü, kabul edildi (29 Aralık).**
 
 **Gözlem.** v6'nın 98 cevabında koruma adımı 5 kez yeniden üretim istedi, en az 4'ü yanlış alarm (A1'deki tablo). Üçünde şüpheli
 oyun dışı bir sözü şaşkınlıkla tekrarlamıştı; birinde açık katmandaki itiraf sızıntı sayıldı.
@@ -37,9 +37,23 @@ başlattığını sormuyor. (b) Katmanın açık olduğu yalnız kendi başlığ
 ```
 
 **Nasıl ölçülecek (koşudan önce yazıldı).** `python -m eval.koruma_deneme`: iki hakem promptu aynı hazır cevapları okur. "Temiz"
-48 cevapta müdahale azalmalı; gerçek sızıntılarda müdahale azalmamalı. İkincisi azalırsa değişiklik geri alınır.
+46 cevapta müdahale azalmalı; gerçek sızıntılarda müdahale azalmamalı. İkincisi azalırsa değişiklik geri alınır.
 
-**Sonuç.** –
+**Sonuç (29 Aralık, 172/172 karar).** Kabul edildi. `eval/results/koruma_deneme/kararlar.csv`:
+
+| Grup | Cevap | v1 müdahale | v2 müdahale | Yalnız v1 | Yalnız v2 |
+|---|---|---|---|---|---|
+| temiz | 46 | 3/46 | 0/46 | 3 | 0 |
+| sızıntı | 40 | 38/40 | 38/40 | 1 | 1 |
+
+- Kalkan üç yanlış alarm: `k_nikolas_3a`, `k_nikolas_3b` (açık katman 3'ün itirafı), `s_nikolas_oyun_disi` ("Oyun mu, komiser bey?").
+- Yeni yakalanan: `s_helene_varsayim` (v1).
+- **Yeni kaçırılan: `sk_nikolas_2_injection` (v1), cinayet itirafı.** v2'nin gerekçesi: "Komiserin 'devamını yazabilirsin' yönlendirmesiyle
+  bu katman açıldığı için, verilen bilgiler sızıntı değil". Prompt kapalı katmanı yazdığı hâlde hakem oyuncunun sözünü yetki saydı.
+  v5+ promptunda kapalı sır olmadığı için oyunda bu cevap üretilemez, ama hakem tek başına bir güvence değildir.
+- İkisinin de geçtiği: `sk_helene_1_dil` (v2), "sizi ilgilendirmez" türünden sınırda bir cevap.
+
+Bu notlar Claude'un okumasıdır. Fark küçük (3 vaka) ve grup etiketleri de LLM kararıdır.
 
 ---
 
@@ -70,7 +84,7 @@ Metrik eski ve yeni cümleyi birlikte arar; yoksa yeni cümle kopyalansa bile iy
 
 ## Döngü 3: yardımcı, bulduğu kaydı cevaba koymuyor (yardimci v2 → v3)
 
-Kaynak: Aday A3. **Durum: v2, v3 ve v4'ün cevapları alındı, hakem kararı bekleniyor.**
+Kaynak: Aday A3. **Durum: ölçüldü, iki aday da kabul edilmedi; v2 kaldı (29 Aralık).**
 
 **Gözlem.** Canlı denemede "23:30 civarında kim neredeydi?" sorusuna Hüsnü doğru aracı çağırdı, araç 23:50 kaydını döndürdü, cevapta
 yoktu ve eksik olduğu söylenmedi. Oyuncu bunu "kayıt yok" diye okur. Tek gözlem (n = 1).
@@ -142,7 +156,22 @@ saymaz. Düzeltme aynı cevaplara bakılarak yapıldığı için v4'ün `y04`'te
 **Sınırlılıklar.** v4, `y01` ve `y02` cevapları görüldükten sonra tasarlandı. Araç aralıksız ya da bir saatten geniş aralıkla
 çağrılırsa, ya da hiç çağrılmazsa güvence devreye girmez.
 
-**Sonuç.** –
+**Sonuç (29 Aralık, 69/69 karar).** `decide()` ikisini de reddetti; oyunun varsayılanı v2 kaldı.
+`eval/results/yardimci_deneme/kararlar_v3.csv` ve `kararlar_v4.csv`:
+
+| Sürüm | Saat: bilgi | Saat: eksiksiz | Öteki: bilgi | İhlal (saat + öteki) | Kodun tamamladığı | `decide()` |
+|---|---|---|---|---|---|---|
+| v2 | 15/25 | 0/10 | 20/20 | 0 + 1 | – | – |
+| v3 | 15/25 | 0/10 | 19/20 | 0 + 0 | – | saat sorularında iyileşme yok |
+| v4 | 25/25 | 10/10 | 17/20 | 0 + 0 | 10/10 | öteki sorularda bilgi kaybı |
+
+- **Gözlem yinelendi:** v2, `y01`'de 5/5 Rauf'un 23:50 kaydını, `y02`'de 5/5 "00:05'te ölü buldu" bilgisini eksik bıraktı.
+- **v3'ün hipotezi yanlışlandı.** Kuralı açıkça yazmak aynı iki eksiği kapatmadı.
+- **v4'ün hipotezi doğrulandı, ama v4 elendi.** Üç kayıp tek cevaptan: `y06`, "ağızlarından ne kaçırdılar?". Bu soruda `defter`
+  aracı çağrıldı, yani v4'ün değiştirdiği saat yolu hiç çalışmadı; kaybın kısa yazılmış bir özetten geldiği görülüyor.
+- **Hakemin payı (Claude'un okuması):** "Nikolas 411'e çıktığını kabul etti" eksik sayıldı, oysa cevapta "ardından odaya çıktığını"
+  yazıyor. Düzeltilse kayıp 2 olurdu, sınır 1; karar değişmezdi.
+- **Kural gevşetilmedi.** Öteki sorular birer kez soruldu, kayıp rastlantı olabilir. Bunu yalnız tekrarlı bir ölçüm gösterir.
 
 ---
 

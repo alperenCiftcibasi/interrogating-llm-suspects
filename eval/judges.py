@@ -33,7 +33,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from eval.run_eval import Job, _digest, add_selection_args, make_client, selected_jobs
+from eval.run_eval import OPT_VARIANTS, Job, _digest, add_selection_args, make_client, selected_jobs
 from eval.store import (DEFAULT_HOURS, JsonlCache, approval_missing, cache_dir, print_plan, results_dir, run_jobs,
                         write_jsonl)
 from eval.suites import NPC_SUITES
@@ -360,6 +360,10 @@ def main(argv: list[str] | None = None, llm: LLMClient | None = None, base: Path
     # Kısmi seçim tam koşunun dosyasını ezmesin: --limit / --vaka ayrı klasöre yazar.
     # Başka hakemin kararı ana sonuçların yanına bile yazılmaz: klasör ayrı, analyze.py de karışığı reddeder.
     label = ("pilot" if args.pilot else "kismi" if (args.limit or args.vaka) else "ara_sonuc" if args.yalniz else None)
+    # Aşama 7 sürümleri v1–v6'nın klasörüne karışmasın: ara sonuç tablosu yalnız bütün sürümlerde cevabı olan
+    # vakaları sayar; yarım kalan bir deney, eski sürümlerin sayılarını da değiştirirdi.
+    if args.variant and set(args.variant) <= set(OPT_VARIANTS):
+        label = "optimizasyon" + (f"_{label}" if label else "")
     if args.hakem and args.hakem != model_for("eval_judge"):
         label = f"hakem_{args.hakem}" + (f"_{label}" if label else "")
     out = results_dir(llm.mode, label, base)

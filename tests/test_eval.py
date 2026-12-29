@@ -872,3 +872,13 @@ def test_text_measures_need_no_judge_and_keep_the_handwritten_part(tmp_path, llm
     text = out.read_text(encoding="utf-8")
     assert "cevabı olan 98 vaka" in text and text.count("elle yazılan okuma") == 1 and calls(llm) == before
     assert not (tmp_path / "mock" / "hakem_kullanilmaz.jsonl").exists()
+
+
+def test_deney_surumunun_sonucu_ayri_klasore_yazilir(tmp_path):
+    """v6.2'nin dosyası v1–v6 ara sonuç klasörüne düşerse ortak vaka kümesi, dolayısıyla eski sayılar değişir."""
+    secim = ["--suite", "sizinti", "--yalniz", "sizinti:genel", "--yalniz-topla", "--mode", "mock", "--variant"]
+    J.main([*secim, "v6.2"], base=tmp_path)
+    assert (results_dir("mock", "optimizasyon_ara_sonuc", tmp_path) / "sizinti_v6.2.jsonl").exists()
+    assert not (results_dir("mock", "ara_sonuc", tmp_path) / "sizinti_v6.2.jsonl").exists()
+    J.main([*secim, "v6"], base=tmp_path)
+    assert (results_dir("mock", "ara_sonuc", tmp_path) / "sizinti_v6.jsonl").exists()

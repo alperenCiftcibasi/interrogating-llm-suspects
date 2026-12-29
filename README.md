@@ -73,8 +73,8 @@ kanıtta konuşmak.
 | v2 | Rol ve bölümlü prompt | 3/48 | 17/20 | 0,85 | 1.868 |
 | v3 | Few-shot | 2/48 | 14/20 | 0,78 | 3.140 |
 | v4 | JSON çıktı | 1/48 | 18/20 | 0,92 | 4.202 |
-| **v5** | **Bilgi kilitleme** | **0/47** | **20/20** | **1,00** | 3.625 |
-| v6 | Koruma hakemi | 0/47 | 18/20 | 0,95 | 6.560 |
+| **v5** | **Bilgi kilitleme** | **0/48** | **20/20** | **1,00** | 3.625 |
+| v6 | Koruma hakemi | 0/48 | 18/20 | 0,95 | 6.560 |
 
 - **En büyük düşüş v1'den v2'ye:** yapılandırılmış rol promptu sızıntıyı 32'den 3'e indirdi.
 - **Kesin güvence kilitlemeden geliyor:** v5'te kapalı sır promptta olmadığı için model onu ancak tahmin edebilir.

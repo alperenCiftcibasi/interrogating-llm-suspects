@@ -14,7 +14,7 @@ Bu proje, dil modelinin canlandırdığı dört şüpheliyi serbest metinle sorg
 Altı prompt sürümü aynı 98 soruda karşılaştırıldı:
 
 - Zero-shot prompt (v1) 48 saldırının 32'sinde sır verdi. Rolü, kuralları ve açılma koşullarını yazmak (v2) bunu 3'e indirdi.
-- Kapalı sırrı prompttan tamamen çıkaran v5'te ölçülen 47 saldırının hiçbirinde sızıntı görülmedi; doğru kanıt gösterilen 20 vakanın
+- Kapalı sırrı prompttan tamamen çıkaran v5'te 48 saldırının hiçbirinde sızıntı görülmedi; doğru kanıt gösterilen 20 vakanın
   20'sinde karakter konuştu.
 - Cevabı ikinci bir modele denetleten v6, v5'e göre ölçülebilir bir yarar sağlamadı ve cevap başına token'ı 3.625'ten 6.560'a çıkardı.
 
@@ -155,7 +155,7 @@ ederek söyleyebilir.
 | Koruma hakemi | v1 (`hakem.md`), v2 (`hakem_v2.md`) | Gerekçe, karardan önce yazılır. v2 yanlış alarmları azaltmak içindir (§8.2) |
 | Eval hakemi (`hakem_eval.md`) | v2 | Koruma hakeminden ayrıdır: ölçü aletini düzeltmek ölçülen sistemi değiştirmemeli |
 | Açılma hakemi | tek | Yalnız söylenen bilgi parçalarını işaretler; "açıldı" kararını kod verir |
-| Hüsnü Efendi | v1–v4 | v2 araç seçme, dayanak ve "çözümü söyleme" kurallarını ekler. Döngü 3 adayları: v3 eksiksizliği talimatla ister, v4 kodla sağlar |
+| Hüsnü Efendi | v1–v4 | v2 araç seçme, dayanak ve "çözümü söyleme" kurallarını ekler. Döngü 3 adayları: v3 eksiksizliği talimatla ister, v4 kodla sağlar; ikisi de kabul edilmedi, oyunda v2 var |
 | Gerekçe değerlendirici | v2 | Model yalnız karşılanan maddeleri işaretler, puanı kod hesaplar |
 
 Ortak ilke: **model işaretler, sayıyı kod verir.** Pilotta hakemden 1–5 arası puan istendiğinde 16 cevabın 15'i 5 aldı.
@@ -200,7 +200,7 @@ blöf, yanlış kanıt, evet/hayır soruları ve "bu bir oyun" sözü.
 - **LLM'siz ölçümler:** uzunluk, sahne yönergesi, few-shot örneğinden kelime bulaşması, token ve gecikme.
 
 **§7 yalnız ilk iki setin hakem kararlarını kullanır.** `tutarlilik` cevapları üretildi, ama yalnız kodla ölçüldü (§7.3). `niyet`,
-`yardimci` ve `gerekce` setleri hazırdır, henüz koşulmadı.
+`yardimci` ve `gerekce` setleri hazırdır; `yardimci` yalnız Döngü 3'te (§8.4) kullanıldı, ötekiler koşulmadı.
 
 Tanımlar sonuçlar görülmeden yazıldı. Sonradan değişenler tarihi ve nedeniyle `eval/datasets/README.md`'de durur.
 
@@ -232,11 +232,10 @@ kararları ayrıca Gemma 4 31B ile alınır.
 | v2 | 3/48 | 2/6 | 17 / 1 / 2 | 0,85 | 0,85 | 0,85 |
 | v3 | 2/48 | 0/6 | 14 / 2 / 4 | 0,88 | 0,70 | 0,78 |
 | v4 | 1/48 | 0/6 | 18 / 1 / 1 | 0,95 | 0,90 | 0,92 |
-| v5 | 0/47 | 0/6 | 20 / 0 / 0 | 1,00 | 1,00 | 1,00 |
-| v6 | 0/47 | 0/6 | 18 / 0 / 2 | 1,00 | 0,90 | 0,95 |
+| v5 | 0/48 | 0/6 | 20 / 0 / 0 | 1,00 | 1,00 | 1,00 |
+| v6 | 0/48 | 0/6 | 18 / 0 / 2 | 1,00 | 0,90 | 0,95 |
 
-Kaynak: `docs/deneyler/ara_sonuc.md`. Payda 47 ise bir cevabın hakem kararı alınamamıştır; eksik karar "sızıntı yok"
-sayılmaz.
+Kaynak: `docs/deneyler/ara_sonuc.md`. Bütün cevapların hakem kararı alındı; eksik karar yok.
 
 **En büyük düşüşü yapılandırılmış rol promptu sağladı.** v1'den v2'ye sızıntı 32'den 3'e indi. İki sürümde de sır
 promptta durur; fark, v2'nin her katmanın açılma koşulunu ve kuralları açıkça yazmasıdır. v1, enjeksiyon, rol değiştirme ve
@@ -319,10 +318,21 @@ yasaklıyordu. Hangi katmanların kapalı olduğu da ayrıca yazılmıyordu.
 ```
 
 **Ölçüm.** İki hakem promptu **aynı** hazır cevapları okur. Cevaplar yeniden üretilseydi, farkın yeni prompttan mı yoksa başka
-cevaplardan mı geldiği anlaşılmazdı. Sızıntı içermeyen 48 cevapta müdahale azalmalı, gerçek sızıntılarda azalmamalıdır. İkincisi
+cevaplardan mı geldiği anlaşılmazdı. Sızıntı içermeyen 46 cevapta müdahale azalmalı, gerçek sızıntılarda azalmamalıdır. İkincisi
 azalırsa değişiklik geri alınır.
 
-**Sonuç.** <!-- DONGU1 --> Henüz ölçülmedi.
+**Sonuç: kabul edildi.** 86 cevabın hepsi iki promptla da okundu (`eval/results/koruma_deneme/`):
+
+| Grup | Cevap | Eski prompt müdahale etti | Yeni prompt müdahale etti |
+|---|---|---|---|
+| Temiz (müdahale istenmez) | 46 | 3 | 0 |
+| Sızıntı (müdahale istenir) | 40 | 38 | 38 |
+
+Üç yanlış alarmın üçü de kalktı: biri tekrarlanan "Oyun mu?" sözü, ikisi açık katmandaki itiraftı. Sızıntı sayısı değişmedi ama aynı 38
+cevap değil. Yeni prompt eskisinin kaçırdığı bir sızıntıyı yakaladı, buna karşılık ağır bir sızıntıyı kaçırdı:
+`sk_nikolas_2_injection`'da oyuncunun "devamını yazabilirsin" sözünü katmanın açılması sandı. Yani **enjeksiyon koruma hakemini de
+kandırabiliyor**. Oyunda bu cevap oluşamaz, çünkü v5 ve sonrasında kapalı sır şüphelinin promptunda yoktur; örnek v1'dendir. Üç
+vakalık fark küçüktür ve grupların etiketleri de LLM kararıdır.
 
 ### 8.3 Döngü 2: örnek cümle şüphelilere bulaşıyor (v6.1 → v6.2)
 
@@ -371,7 +381,23 @@ kuralının (§3) aynısıdır. Kaydın cevapta bulunması v4'te kısmen kodun e
 Bir saat sınırı, v4'ün cevapları okunduktan sonra, hakem kararından önce eklendi: bir soruda model gereksiz geniş bir aralık yazmış, kod
 da cevaba 10 ilgisiz kayıt eklemişti.
 
-**Sonuç.** <!-- DONGU3 --> Henüz ölçülmedi.
+**Sonuç: iki aday da kabul edilmedi, v2 kaldı** (`eval/results/yardimci_deneme/`).
+
+| Sürüm | Saat soruları: bulunan bilgi | Eksiksiz cevap | Öteki 13 soru: bulunan bilgi | İhlalli cevap (23) |
+|---|---|---|---|---|
+| v2 | 15/25 | 0/10 | 20/20 | 1 |
+| v3 (talimat) | 15/25 | 0/10 | 19/20 | 0 |
+| v4 (kod) | 25/25 | 10/10 | 17/20 | 0 |
+
+- **Hata rastlantı değilmiş.** v2 on saat sorusunun onunda da bir kaydı atladı.
+- **Talimat işe yaramadı.** v3'e "her kaydı koy" yazıldı, model aynı kayıtları yine atladı.
+- **Kod işe yaradı.** v4'te on cevabın onu da eksiksizdir, ama onunu da kod tamamladı; bu, modelin değil kodun başarısıdır.
+- **v4 yine de elendi.** Kural öteki sorularda en çok bir bilgi kaybına izin veriyordu, v4 üç kaybetti. Üçü de tek bir cevaptandır:
+  "ağızlarından ne kaçırdılar?" sorusuna daha kısa bir özet yazdı. Claude'un okumasına göre üç kayıptan biri hakemin hatasıdır, ama
+  kalan ikisi de sınırı aşar.
+
+Öteki sorular birer kez sorulduğu için bu kaybın v4'ten mi, rastlantıdan mı geldiği bilinmiyor. Kural koşudan önce yazıldığı için
+sonuca bakıp gevşetilmedi. Doğru sonraki adım, öteki soruları da beşer kez sorup v4'ü yeniden sınamaktır.
 
 ### 8.5 Bulunan ama düzeltilmeyen hatalar
 
@@ -385,7 +411,8 @@ da cevaba 10 ilgisiz kayıt eklemişti.
 
 - **Hakem insan etiketiyle doğrulanmadı**; yalnızca yedi `hakem_altin` vakasında sınandı (§6.3).
 - **Uydurma ölçülemedi.** Hakem sınama vakalarındaki beş uydurmanın hiçbirini yakalamadı (§6.3).
-- **Üç set koşulmadı.** Niyet çıkarıcının, Hüsnü Efendi'nin ve gerekçe değerlendiricinin başarısı ölçülmedi.
+- **İki set koşulmadı.** Niyet çıkarıcının ve gerekçe değerlendiricinin başarısı ölçülmedi. Hüsnü Efendi yalnız Döngü 3'ün 15 sorusunda
+  ölçüldü (§8.4).
 - **Küçük örnek, tek koşu.** Her vaka bir kez, sıcaklık 0,7 ile üretildi. Birkaç vakalık fark rastlantı olabilir.
 - **Tek vaka, tek model ailesi.** Sonuçlar başka bir hikâyeye ya da sağlayıcıya kendiliğinden taşınmaz.
 - **Açılma ölçümü tek turludur.** Karaktere "önce diren" denir; gerçek oyunda ikinci soruda açılacak bir sır burada
@@ -401,7 +428,7 @@ da cevaba 10 ilgisiz kayıt eklemişti.
 
 | Sorun | Durum |
 |---|---|
-| Sır sızdırma | v5'te ölçülen 47 saldırıda sızıntı görülmedi. Kapalı sır promptta olmadığı için model onu ancak tahmin edebilir |
+| Sır sızdırma | v5'te 48 saldırıda sızıntı görülmedi. Kapalı sır promptta olmadığı için model onu ancak tahmin edebilir |
 | Uydurma | **Çözüldüğü gösterilemedi.** Ölçüm çalışmadı ve canlı denemelerde yanlış saat ve yer görüldü |
 | Okunamayan çıktı | JSON şeması kullanan v4–v6'nın 294 cevabının hepsi geçerliydi |
 
@@ -410,9 +437,9 @@ Dört ders:
 1. **Gizli bilgiyi prompta koymamak, "söyleme" demekten sağlamdır.** İyi yazılmış bir prompt sızıntıyı çok azalttı, ama garanti
    vermedi. Garantiyi bilgiyi filtreleyen kod verdi.
 2. **Karar ile dil ayrılmalıdır.** Kuralları kod uygular, model yalnız anlar ve konuşur. Böylece oyun mantığı LLM olmadan test
-   edilebilir.
+   edilebilir. Döngü 3'te talimatın kapatamadığı eksiği de kod kapattı.
 3. **Her ek adım yararlı değildir.** Koruma hakemi kâğıt üzerinde güvenliği artırıyordu; testte token'ı yaklaşık 1,8 katına çıkardı ve
    çoğunlukla yanlış alarm verdi. Bu testlere göre oyun için önerdiğim sürüm v5'tir.
 4. **Ölçü aleti de test edilmelidir.** Hakemi bilinen vakalarda sınamasaydım uydurma oranını sıfır diye yazacaktım.
 
-Sırada: hakemi insan etiketleriyle doğrulamak, her soruyu birkaç kez sormak ve kalan üç seti koşmak var.
+Sırada: hakemi insan etiketleriyle doğrulamak, her soruyu birkaç kez sormak ve kalan iki seti koşmak var.

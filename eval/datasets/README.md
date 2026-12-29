@@ -241,7 +241,7 @@ tam koşuda yeniden istenmez (prompt ya da vaka değişmedikçe).
 | 23 Aralık: v4, 89/98 (yerel sayaç 490'da durduruldu; 9 cevap eksik) | 147 istek gitti, 89'u başarılı | – |
 | 24 Aralık: v1–v4 sızıntı ve açılma kararları, **yapıldı** (290 karar; 4'ü 23 Aralık'taki sınamadan) | – | 312 istek gitti, 286'sı başarılı |
 | Planlanan: yardimci (60–150), niyet, gerekçe | 60–150 | 120 (niyet) + 8 (gerekçe) |
-| 28 Aralık: v4'ün 9 eksiği ve v5–v6, **yapıldı** (v1–v6: 588/588 cevap); v4–v6 sızıntı ve açılma kararları (2 eksik) | 267 istek gitti, 202'si başarılı (5'i v6 yeniden üretimi) | 246 başarılı: 98 v6 koruma, 148 hakem |
+| 28 Aralık: v4'ün 9 eksiği ve v5–v6, **yapıldı** (v1–v6: 588/588 cevap); v4–v6 sızıntı ve açılma kararları (2 eksik, 29 Aralık'ta alındı) | 267 istek gitti, 202'si başarılı (5'i v6 yeniden üretimi) | 246 başarılı: 98 v6 koruma, 148 hakem |
 
 Hakem 3.1 Flash-Lite olunca bu modele toplam 970 istek düşer (226 + 744): o da en az iki kota günü ister. v6'nın 31B ile
 alınacak 54 sızıntı kararı ayrıdır; 31B'nin 23 Aralık hızıyla (saatte ~25 karar) birkaç saat sürer.
