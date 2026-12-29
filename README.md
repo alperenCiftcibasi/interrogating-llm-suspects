@@ -5,6 +5,9 @@ LLM destekli, Türkçe bir dedektif oyunu ve onun üzerinde yapılmış bir prom
 31 Aralık 1924 gecesi Pera'daki Hôtel Sirius'ta bir mücevher tüccarı ölü bulunur. Oyuncu, dört şüpheliyi **serbest
 metinle** sorgular, kanıt gösterir, otelde yer aratır ve şafaktan önce katili, yöntemi ve motifi açıklar.
 
+**Tarayıcıda oynayın: [pera1924.streamlit.app](https://pera1924.streamlit.app)** (kurulum gerekmez). Ziyaretçi başına 40 soru
+sınırı vardır ve herkes aynı günlük kotayı paylaşır. Uzun süre ziyaret edilmeyen site uykuya geçer; açılması biraz sürebilir.
+
 Prompt Engineering dersi dönem projesi · Alperen Çiftcibaşı · Rapor: [docs/rapor.pdf](docs/rapor.pdf) (kaynağı [docs/rapor.md](docs/rapor.md))
 (rapor vakanın çözümünü ele verir; önce oynamak isterseniz okumayın)
 
@@ -121,7 +124,8 @@ v1–v6 arasında geçilebilir; v4 ile v5'in promptu yan yana konunca kapalı s�
 
 ## Web'de yayınlama
 
-Oyun [Streamlit Community Cloud](https://share.streamlit.io)'da ücretsiz yayınlanabilir. Depo bu hâliyle hazırdır:
+Oyun [Streamlit Community Cloud](https://share.streamlit.io)'da ücretsiz yayınlanabilir. [pera1924.streamlit.app](https://pera1924.streamlit.app)
+böyle yayınlandı. Kendi kopyanız için:
 
 1. GitHub hesabınızla girin, **Create app** ile bu depoyu seçin: dal `main`, dosya `app.py`.
 2. **Advanced settings** içinde Python 3.12'yi seçin ve [.streamlit/secrets.example.toml](.streamlit/secrets.example.toml)'daki
