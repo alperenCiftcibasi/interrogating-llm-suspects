@@ -12,7 +12,7 @@ gelir (rubrik: PLAN.md §1).
 - Son teslim: 30 Aralık 2026 09:00. Kod, promptlar, test sonuçları, rapor ve README GitHub'da.
 
 ## Ortam
-- **Yerel Windows (WSL yok).** Python 3.11+, `.venv`. Kabuk: Git Bash ya da PowerShell.
+- **Yerel Windows (WSL yok).** Python 3.12+ (numpy sürümü ister), `.venv`. Kabuk: Git Bash ya da PowerShell.
 - Türkçe karakterler: Windows'ta varsayılan kodlama UTF-8 değildir. Her `open()` çağrısında
   `encoding="utf-8"` kullan (YAML, JSONL, prompt dosyaları, CSV). `.env`'de ya da ortamda
   `PYTHONUTF8=1` da ayarlı olsun.

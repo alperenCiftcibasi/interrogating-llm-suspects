@@ -262,3 +262,57 @@ def test_husnu_connection_error_keeps_question(app, monkeypatch):
     assert at.session_state["oyun"].assistant_chat == []
     assert any("Hüsnü Efendi bir an dalıp gitti" in w.value for w in at.warning)
     assert at.chat_input(key="husnu_girdi").value == "Defterde ne var?"
+
+
+# ------------------------------------------------------------------ web'de yayın: soru sınırı ve kota
+def _start_with(at, sid="nikolas"):
+    _ok(_button(_ok(at.run()), "Soruşturmayı başlat").click().run())
+    return _ok(at.button(key=f"sorgula_{sid}").click().run())
+
+
+def test_no_question_limit_locally(app, monkeypatch):
+    monkeypatch.delenv("OTURUM_SORU_SINIRI", raising=False)
+    at = _start_with(app)
+    assert not any("Kalan soru hakkı" in m.value for m in at.sidebar.markdown)
+
+
+def test_question_limit_is_shared_and_survives_new_game(app, monkeypatch):
+    """Hak bitince model çağrılmaz, mesaj kaybolmaz; "Yeni oyun" hakkı geri vermez."""
+    monkeypatch.setenv("OTURUM_SORU_SINIRI", "2")
+    at = _start_with(app)
+    _ok(at.chat_input(key="sorgu_girdi").set_value("Dün gece neredeydiniz?").run())
+    _ok(at.chat_input(key="husnu_girdi").set_value("23:30 civarında kim neredeydi?").run())
+    assert at.session_state["oyun"].turn == 1 and len(at.session_state["oyun"].assistant_chat) == 1
+    _ok(at.chat_input(key="sorgu_girdi").set_value("Bir daha anlatın.").run())
+    assert at.session_state["oyun"].turn == 1
+    assert any("soru hakkınız doldu" in w.value for w in at.warning)
+    assert at.chat_input(key="sorgu_girdi").value == "Bir daha anlatın."
+    _ok(at.button(key="yeni_oyun_onay").click().run())
+    assert at.session_state["sorulan"] == 2
+
+
+def test_quota_message_does_not_say_try_again(app, monkeypatch):
+    def full(*a, **k):
+        raise L.QuotaExceededError("doldu")
+    at = _start_with(app)
+    monkeypatch.setattr(L._DEFAULT_CLIENT, "generate", full)
+    monkeypatch.setattr(L._DEFAULT_CLIENT, "generate_structured", full)
+    _ok(at.chat_input(key="sorgu_girdi").set_value("Neredeydiniz?").run())
+    assert any("Günlük sorgu hakkı doldu" in w.value for w in at.warning)
+    assert not any("tekrar deneyin" in w.value for w in at.warning)
+    assert at.session_state["oyun"].turn == 0
+
+
+@pytest.mark.parametrize("raw", ["0", "-3", "kirk"])
+def test_bad_limit_is_not_ignored(monkeypatch, raw):
+    from ui.shared import question_limit
+    monkeypatch.setenv("OTURUM_SORU_SINIRI", raw)
+    with pytest.raises(ValueError):
+        question_limit()
+
+
+def test_secrets_file_is_ignored_and_example_has_no_key():
+    assert ".streamlit/secrets.toml" in (ROOT / ".gitignore").read_text(encoding="utf-8").split()
+    import tomllib
+    example = tomllib.loads((ROOT / ".streamlit" / "secrets.example.toml").read_text(encoding="utf-8"))
+    assert example["GEMINI_API_KEY"] == "ANAHTARINIZ" and int(example["OTURUM_SORU_SINIRI"]) > 0

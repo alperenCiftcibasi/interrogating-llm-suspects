@@ -18,12 +18,12 @@ import streamlit as st
 from game import mock_responses
 from game.assistant import ask_assistant
 from game.case import describe_ref, epilogue_view, load_case
-from game.llm import LLMError, get_llm
+from game.llm import LLMError, QuotaExceededError, get_llm
 from game.pipeline import TurnAborted, regrade, run_accusation, run_turn
 from game.scoring import MIN_REASONING_CHARS, PlayerAccusation
 from game.state import GameRuleError, GameState
 from ui import components as ui
-from ui.shared import DEFAULT_VARIANT, dev_selectors, html, theme
+from ui.shared import DEFAULT_VARIANT, dev_selectors, html, question_limit, theme
 
 st.set_page_config(page_title="Pera 1924 · Sirius Oteli", page_icon="🕵", layout="wide",
                    initial_sidebar_state="expanded")
@@ -31,8 +31,13 @@ st.set_page_config(page_title="Pera 1924 · Sirius Oteli", page_icon="🕵", lay
 TABS = ["Sorgu", "Kanıt Panosu", "Defter", "Arama", "Hüsnü Efendi"]
 CONNECTION_WARNING = "Şüpheli bir an sustu… (bağlantı sorunu, tekrar deneyin)"
 HUSNU_WARNING = "Hüsnü Efendi bir an dalıp gitti… (bağlantı sorunu, tekrar deneyin)"
-# Yeni oyunda silinmeyen anahtarlar: geliştirici tercihleri (ui/shared.py).
-KEEP_ON_NEW_GAME = ("variant", "husnu_variant")
+QUOTA_WARNING = ("Günlük sorgu hakkı doldu; şüpheliler saat 11.00'e dek konuşmayacak. "
+                 "Elinizdekilerle suçlama yapabilir ya da sonra yeniden gelebilirsiniz.")
+LIMIT_WARNING = "Bu ziyaretteki soru hakkınız doldu. Elinizdekilerle suçlama yapabilirsiniz."
+LIVE_NOTICE = ("Cevapları yapay zekâ üretir; yazdıklarınız Google Gemini'ye gider ve ürün geliştirmede "
+               "kullanılabilir. Gerçek kişisel bilgi yazmayın.")
+# Yeni oyunda silinmeyen anahtarlar: geliştirici tercihleri ve harcanan soru hakkı (ui/shared.py).
+KEEP_ON_NEW_GAME = ("variant", "husnu_variant", "sorulan")
 
 ss = st.session_state
 case = load_case()
@@ -75,6 +80,21 @@ def game() -> GameState:
     return ss.oyun
 
 
+def spend_question() -> bool:
+    """Soru hakkından düşer; hak bittiyse False. Şüpheli ve Hüsnü soruları ortak sayılır, çünkü kota ortaktır."""
+    limit = question_limit()
+    if limit is not None and ss.get("sorulan", 0) >= limit:
+        return False
+    ss.sorulan = ss.get("sorulan", 0) + 1
+    return True
+
+
+def warning_for(exc: Exception, default: str) -> str:
+    """Kota bittiyse "tekrar deneyin" demek yanıltır: o gün hiçbir deneme sonuç vermez."""
+    quota = isinstance(exc, QuotaExceededError) or isinstance(exc.__cause__, QuotaExceededError)
+    return QUOTA_WARNING if quota else default
+
+
 # ------------------------------------------------------------------ geri çağrılar
 def select_suspect(sid: str) -> None:
     ss.secili = sid
@@ -114,6 +134,8 @@ def opening_screen() -> None:
     with mid:
         html(ui.deco_card(f'<div class="brifing">{ui.paragraphs(view.briefing)}</div>'
                           f'<p class="gosterilen">Göreviniz: {ui.escape(view.player_role)}</p>'))
+        if llm.mode == "live":
+            st.caption(LIVE_NOTICE)
         if st.button("Soruşturmayı başlat", type="primary", width="stretch"):
             ss.started = True
             st.rerun()
@@ -127,6 +149,8 @@ def sidebar(state: GameState) -> None:
         html('<div class="sayac">Kalan arama hakkı</div>'
              + ui.search_dots(state.searches_left, case.meta.search_limit))
         html(f'<div class="sayac">Sorgu sayısı: <b>{state.turn}</b></div>')
+        if (limit := question_limit()) is not None:
+            html(f'<div class="sayac">Kalan soru hakkı: <b>{max(0, limit - ss.get("sorulan", 0))}</b></div>')
         html(ui.rule())
         if state.result is None and ss.get("started"):
             if st.button("Suçlama yap", type="primary", width="stretch"):
@@ -196,6 +220,9 @@ def interrogation_tab(state: GameState) -> None:
 
 def ask(state: GameState, sid: str, message: str, attached: list[str]) -> None:
     name = case.suspect_by_id(sid).name
+    if not spend_question():
+        ss.geri_yukle, ss.baglanti_uyarisi = message, LIMIT_WARNING
+        st.rerun()
     try:
         with st.spinner(f"{name} düşünüyor…"):
             turn = run_turn(state, sid, message, attached, llm=llm)
@@ -204,7 +231,7 @@ def ask(state: GameState, sid: str, message: str, attached: list[str]) -> None:
             ss.son_tur = exc.turn  # Prompt Lab yarım kalan zinciri de gösterir
         # Tur harcanmaz: pipeline durumu turun başına geri aldı. Mesaj ve seçim kalır.
         ss.geri_yukle = message
-        ss.baglanti_uyarisi = CONNECTION_WARNING
+        ss.baglanti_uyarisi = warning_for(exc, CONNECTION_WARNING)
         ss.son_hata = f"{type(exc).__name__}: {str(exc)[:200]}"
         st.rerun()
     ss.goster_temizle = True
@@ -286,12 +313,15 @@ def husnu_tab(state: GameState) -> None:
 
 
 def ask_husnu(state: GameState, question: str) -> None:
+    if not spend_question():
+        ss.husnu_geri_yukle, ss.husnu_uyarisi = question, LIMIT_WARNING
+        st.rerun()
     try:
         with st.spinner("Hüsnü Efendi tutanakları karıştırıyor…"):
             result = ask_assistant(state, question, llm=llm, variant=ss.get("husnu_variant", "v2"))
     except LLMError as exc:  # soru kaydedilmedi; kutuya geri döner
         ss.husnu_geri_yukle = question
-        ss.husnu_uyarisi = HUSNU_WARNING
+        ss.husnu_uyarisi = warning_for(exc, HUSNU_WARNING)
         ss.son_hata = f"{type(exc).__name__}: {str(exc)[:200]}"
         st.rerun()
     ss.son_husnu = result  # Prompt Lab: araç izi

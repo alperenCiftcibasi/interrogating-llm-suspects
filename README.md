@@ -88,7 +88,7 @@ olabilir. Ayrıntı: [docs/rapor.md](docs/rapor.md) ve [docs/deneyler/ara_sonuc.
 
 ## Kurulum
 
-Python 3.11 ya da üstü gerekir (3.12.4 ile geliştirildi, Windows).
+Python 3.12 ya da üstü gerekir (3.12.4 ile geliştirildi, Windows).
 
 ```bash
 git clone https://github.com/alperenCiftcibasi/interrogating-llm-suspects.git
@@ -118,6 +118,18 @@ pytest -q                            # testler, ağsız
 
 **Prompt Lab**, son turun bütün adımlarını gösterir: modele giden prompt, ham çıktı, token ve gecikme. Aynı oyunda
 v1–v6 arasında geçilebilir; v4 ile v5'in promptu yan yana konunca kapalı sırrın kaybolduğu görülür.
+
+## Web'de yayınlama
+
+Oyun [Streamlit Community Cloud](https://share.streamlit.io)'da ücretsiz yayınlanabilir. Depo bu hâliyle hazırdır:
+
+1. GitHub hesabınızla girin, **Create app** ile bu depoyu seçin: dal `main`, dosya `app.py`.
+2. **Advanced settings** içinde Python 3.12'yi seçin ve [.streamlit/secrets.example.toml](.streamlit/secrets.example.toml)'daki
+   satırları kendi anahtarınızla **Secrets** kutusuna yapıştırın. Anahtar depoya girmez.
+3. **Deploy**'a basın.
+
+Bütün ziyaretçiler tek anahtarın günlük kotasını paylaşır. `OTURUM_SORU_SINIRI` bir ziyaretçinin soru sayısını sınırlar.
+Faturalandırması açık bir projenin anahtarını kullanmayın: herkese açık sayfadaki her soru o hesaba yazılır.
 
 ## Değerlendirmeyi yeniden çalıştırma
 

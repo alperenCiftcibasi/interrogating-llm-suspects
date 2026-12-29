@@ -8,6 +8,8 @@ doldurulur ve değişince geri yazar. Böylece iki sayfadaki seçici aynı değe
 """
 from __future__ import annotations
 
+import os
+
 import streamlit as st
 
 from game.assistant import ASSISTANT_VARIANTS, DEFAULT_ASSISTANT_VARIANT
@@ -18,6 +20,23 @@ VARIANTS = ["v1", "v2", "v3", "v4", "v5", "v6", "v6.1", "v6.2"]
 VARIANT_HELP = ("v1 sıfır atış … v4 JSON · v5 bilgi kilitleme · v6 + hakem korumalı. Ablasyon için. "
                 "v6.1 ve v6.2: optimizasyon döngüleri; oyun v6.2 ile oynanır.")
 ASSISTANT_HELP = "v1: rol + araç listesi · v2: + araç seçme kuralları, dayanak, kaynak, çözüm sınırı."
+
+
+LIMIT_ENV = "OTURUM_SORU_SINIRI"
+
+
+def question_limit() -> int | None:
+    """Web'de bir ziyaretçinin (tarayıcı oturumunun) sorabileceği en çok soru. Yerelde ayarlanmaz: sınır yok.
+
+    Neden var? Herkese açık sayfada bütün ziyaretçiler TEK API anahtarının günlük kotasını paylaşır; bir kişi
+    hepsini bitirebilirdi. Bu bir adil paylaşım ayarıdır, güvenlik duvarı değildir: sayfayı yenileyen yeni oturum
+    alır. Asıl tavan LIMIT_<MODEL> ve Google'ın kendi kotasıdır. Hatalı değer sessizce yutulmaz, sayfa hata verir."""
+    raw = os.getenv(LIMIT_ENV, "").strip()
+    if not raw:
+        return None
+    if not raw.isdigit() or int(raw) == 0:
+        raise ValueError(f"{LIMIT_ENV} pozitif bir tam sayı olmalı, {raw!r} verildi.")
+    return int(raw)
 
 
 def theme() -> None:
