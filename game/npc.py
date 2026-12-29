@@ -35,6 +35,9 @@ FEWSHOT_FILE = "fewshot/npc_ornekler.yaml"
 # Optimizasyon alt sürümleri (docs/optimizasyon_gunlugu.md). Her biri öncekine TEK değişiklik ekler ve
 # eski dosyanın üzerine yazılmaz: v6'nın ölçümü geçerli kalsın. Listede olmayan sürüm ana dosyayı kullanır.
 FEWSHOT_BY_VARIANT = {"v6.2": "fewshot/npc_ornekler_v3.yaml"}
+# Oyunun kullandığı sürüm. v5'e göre kazancı yeni örnekten gelir: oyun dışı sözlere örnekten kopya cevap 7/22 yerine 1/22.
+# Bedeli koruma hakemidir (~1,8 kat token, ~1 sn). Sızıntı ikisinde de 0/48. Ayrıntı: docs/rapor.md §8.3 ve §10.
+DEFAULT_VARIANT = "v6.2"
 TURN_TEMPLATE = "npc/tur.md"
 FALLBACK_TEMPLATE = "npc/yedek_cevap.md"
 

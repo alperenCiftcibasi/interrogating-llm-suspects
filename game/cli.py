@@ -17,6 +17,7 @@ from typing import Any
 from game import mock_responses
 from game.case import load_case
 from game.llm import LLMClient, LLMError
+from game.npc import DEFAULT_VARIANT
 from game.pipeline import Step, TurnResult, run_turn
 from game.state import GameRuleError, GameState
 
@@ -158,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--mock", action="store_true", help="ağsız sahte yanıtlar")
     mode.add_argument("--live", action="store_true", help="gerçek Gemini çağrıları (kota yer)")
-    ap.add_argument("--variant", default="v6", help="NPC prompt sürümü (v1–v6; varsayılan v6)")
+    ap.add_argument("--variant", default=DEFAULT_VARIANT, help=f"NPC prompt sürümü (v1–v6, v6.1, v6.2; varsayılan {DEFAULT_VARIANT})")
     ap.add_argument("--demo", action="store_true", help="Nikolas'la 3 örnek tur")
     ap.add_argument("--suspect", default="nikolas", help="etkileşimli modda ilk şüpheli")
     args = ap.parse_args(argv)

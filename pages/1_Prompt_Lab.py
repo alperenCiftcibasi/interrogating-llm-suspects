@@ -26,7 +26,7 @@ from game.npc import build_npc_prompt
 from game.prompts import PROMPTS_DIR, list_prompts, load_yaml_prompt
 from game.state import GameState
 from ui import components as ui
-from ui.shared import dev_selectors, html, theme
+from ui.shared import DEFAULT_VARIANT, dev_selectors, html, theme
 
 st.set_page_config(page_title="Prompt Lab · Pera 1924", page_icon="🔬", layout="wide")
 
@@ -155,7 +155,7 @@ def chain_tab() -> None:
 
 # ------------------------------------------------------------------ 2. v4 ↔ v5
 def compare_tab() -> None:
-    state: GameState = ss.get("oyun") or GameState.new(case, "v6")
+    state: GameState = ss.get("oyun") or GameState.new(case, DEFAULT_VARIANT)
     ids = [s.id for s in case.suspects]
     default = ids.index(ss["secili"]) if ss.get("secili") in ids else 0
     sid = st.selectbox("Şüpheli", ids, index=default, format_func=lambda i: case.suspect_by_id(i).name,

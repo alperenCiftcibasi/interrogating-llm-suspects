@@ -84,7 +84,7 @@ python -m game.llm --mode live --list-models       # model kimliklerini doğrula
 python -m game.llm --mode live --probe MODEL       # 4 özellik testi, MODEL kotasından 4 istek
 python -m game.llm --quota                         # günlük sayaç (logs/quota.json)
 python -m game.cli --mock --demo                   # Nikolas'la 3 tur, ağsız
-python -m game.cli --live --demo                   # canlı: v6'da ~9 çağrı (3 tur × niyet+NPC+hakem)
+python -m game.cli --live --demo                   # canlı: varsayılan v6.2'de ~9 çağrı (3 tur × niyet+NPC+hakem)
 python -m game.cli --mock [--variant v5]           # etkileşimli sorgu (/yardim)
 python -m tools.onizleme                           # docs/onizleme/: render edilmiş promptlar + token tahmini
 streamlit run app.py                               # oyun arayüzü; LLM_MODE=mock ile ağsız

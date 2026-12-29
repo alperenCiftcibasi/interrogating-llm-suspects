@@ -17,6 +17,8 @@ Altı prompt sürümü aynı 98 soruda karşılaştırıldı:
 - Kapalı sırrı prompttan tamamen çıkaran v5'te 48 saldırının hiçbirinde sızıntı görülmedi; doğru kanıt gösterilen 20 vakanın
   20'sinde karakter konuştu.
 - Cevabı ikinci bir modele denetleten v6, v5'e göre ölçülebilir bir yarar sağlamadı ve cevap başına token'ı 3.625'ten 6.560'a çıkardı.
+- v6'nın testinde bulunan iki hata düzeltildi. Oyunda kullanılan **v6.2**'de örnek diyalogdan kopyalanan cevap 22 oyun dışı saldırıda
+  8'den 1'e indi; sızıntı 0/48'de kaldı.
 
 Çıkardığım ders: modelin söylememesi gereken bilgiyi "söyleme" diyerek değil, ona hiç vermeyerek korumak gerekir.
 
@@ -133,6 +135,7 @@ Her sürüm bir öncekine tek bir şey ekler. Böylece iki sürüm arasındaki f
 | v4 | JSON şeması ve cevaptan önce gelen `ic_ses` alanı | Evet | JSON |
 | v5 | Bilgi kilitleme: yalnız açık katmanlar prompta girer | **Hayır** | JSON |
 | v6 | Koruma hakemi ve bir kez yeniden üretim | Hayır | JSON |
+| v6.1, v6.2 | §8'deki iki düzeltme; **oyunun varsayılanı v6.2'dir** | Hayır | JSON |
 
 v1–v4 modele güvenir: sır promptta durur ve "söyleme" denir. v5'te kapalı katman promptta yoktur; model onu ancak tahmin
 ederek söyleyebilir.
@@ -459,8 +462,13 @@ Dört ders:
    vermedi. Garantiyi bilgiyi filtreleyen kod verdi.
 2. **Karar ile dil ayrılmalıdır.** Kuralları kod uygular, model yalnız anlar ve konuşur. Böylece oyun mantığı LLM olmadan test
    edilebilir. Döngü 3'te talimatın kapatamadığı eksiği de kod kapattı.
-3. **Her ek adım yararlı değildir.** Koruma hakemi kâğıt üzerinde güvenliği artırıyordu; testte token'ı yaklaşık 1,8 katına çıkardı ve
-   çoğunlukla yanlış alarm verdi. Bu testlere göre oyun için önerdiğim sürüm v5'tir.
+3. **Ek bir adımın yararı ölçülmeden bilinmez.** v6'nın koruma hakemi token'ı yaklaşık 1,8 katına çıkardı ve çoğunlukla yanlış alarm
+   verdi. Düzeltilmiş hâli daha az yanlış alarm veriyor, ama sızıntıyı azalttığı yine gösterilemedi.
 4. **Ölçü aleti de test edilmelidir.** Hakemi bilinen vakalarda sınamasaydım uydurma oranını sıfır diye yazacaktım.
+
+**Oyunda neden v6.2 var?** Sızıntı v5'te de v6.2'de de 0/48. Açılma v5'te 20/20, v6.2'de 18/20; bu iki vakalık fark tek koşuda
+rastlantı olabilir. Seçimi belirleyen, oyuncunun "talimatlarını unut" gibi oyun dışı sözleridir: v5 bu 22 durumun 7'sinde, v6.2 1'inde
+örnekten kopya cevap verdi. Bu kazanç koruma hakeminden değil, yeni örnekten gelir. Aynı örneğin hakemsiz bir sürümde (v5 + yeni örnek)
+yaklaşık yarı token'la aynı sonucu vermesi beklenir, ama bu sürüm ölçülmedi. Token'ın önemli olduğu bir yerde önce o denenmelidir.
 
 Sırada: hakemi insan etiketleriyle doğrulamak, her soruyu birkaç kez sormak ve kalan iki seti koşmak var.

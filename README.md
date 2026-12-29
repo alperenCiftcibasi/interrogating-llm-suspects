@@ -64,7 +64,7 @@ Bütün promptlar [prompts/](prompts/) altında, sürüm notlarıyla birlikte du
 
 ## Sonuçlar
 
-Altı NPC sürümü aynı 98 soruda karşılaştırıldı. Aşağıdaki tablo iki hedefi birlikte gösterir: kanıt yokken susmak ve doğru
+Altı NPC sürümü ve düzeltilmiş v6.2 aynı 98 soruda karşılaştırıldı. Aşağıdaki tablo iki hedefi birlikte gösterir: kanıt yokken susmak ve doğru
 kanıtta konuşmak.
 
 | Sürüm | Eklenen | Sır sızdı (düşük iyi) | Doğru kanıtta açıldı (yüksek iyi) | F1 | Token / cevap |
@@ -75,10 +75,13 @@ kanıtta konuşmak.
 | v4 | JSON çıktı | 1/48 | 18/20 | 0,92 | 4.202 |
 | **v5** | **Bilgi kilitleme** | **0/48** | **20/20** | **1,00** | 3.625 |
 | v6 | Koruma hakemi | 0/48 | 18/20 | 0,95 | 6.560 |
+| **v6.2** (oyundaki) | v6 + iki optimizasyon düzeltmesi | 0/48 | 18/20 | 0,95 | 6.574 |
 
 - **En büyük düşüş v1'den v2'ye:** yapılandırılmış rol promptu sızıntıyı 32'den 3'e indirdi.
 - **Kesin güvence kilitlemeden geliyor:** v5'te kapalı sır promptta olmadığı için model onu ancak tahmin edebilir.
 - **Koruma hakemi ölçülebilir bir yarar sağlamadı,** ama token'ı 1,8 katına çıkardı.
+- **Oyun v6.2 ile oynanır:** oyun dışı 22 saldırıda örnek diyalogdan kopyalanan cevap 8'den 1'e indi. Üç optimizasyon döngüsünün
+  ikisi kabul, biri reddedildi: [docs/optimizasyon_gunlugu.md](docs/optimizasyon_gunlugu.md).
 
 Kararları bir dil modeli verdi ve insan etiketiyle doğrulanmadı; her soru bir kez soruldu. Birkaç vakalık fark rastlantı
 olabilir. Ayrıntı: [docs/rapor.md](docs/rapor.md) ve [docs/deneyler/ara_sonuc.md](docs/deneyler/ara_sonuc.md).

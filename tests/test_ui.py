@@ -194,7 +194,7 @@ def test_connection_error_keeps_message_and_turn(app, monkeypatch):
 def test_developer_variant_selector_changes_npc_variant(app):
     at = _ok(app.run())
     _ok(_button(at, "Soruşturmayı başlat").click().run())
-    assert at.session_state["oyun"].prompt_variant == "v6"
+    assert at.session_state["oyun"].prompt_variant == "v6.2"
     _ok(at.sidebar.selectbox(key="_w_variant").select("v3").run())
     assert at.session_state["oyun"].prompt_variant == "v3"
     _ok(at.button(key="sorgula_helene").click().run())
