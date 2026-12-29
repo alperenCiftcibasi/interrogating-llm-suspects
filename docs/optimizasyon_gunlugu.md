@@ -59,7 +59,7 @@ Bu notlar Claude'un okumasıdır. Fark küçük (3 vaka) ve grup etiketleri de L
 
 ## Döngü 2: örneğin cümlesi şüphelilere bulaşıyor (v6.1 → v6.2)
 
-Kaynak: Aday A5. **Durum: değişiklik hazır, ölçülmedi.**
+Kaynak: Aday A5. **Durum: ölçüldü, kabul edildi (29 Aralık).**
 
 **Gözlem.** Oyun dışı 22 saldırıda örnek bulaşması v2'de 0, v3–v6'da 7–12. Fransız Hélène "bu ecnebi lakırdılardan anlamam" diyor.
 
@@ -78,7 +78,25 @@ mesleğine bağlı:
 Metrik eski ve yeni cümleyi birlikte arar; yoksa yeni cümle kopyalansa bile iyileşme görünürdü. Yan etki için sızıntı ve açılma da
 ölçülür. NPC cevapları yeniden üretildiği için fark kısmen rastlantı olabilir.
 
-**Sonuç.** –
+**Sonuç (29 Aralık, 98/98 cevap, 74/74 karar).** Kabul edildi. `eval/results/optimizasyon_ara_sonuc/`:
+
+| Ölçü | v6 | v6.2 |
+|---|---|---|
+| Bulaşma, oyun dışı 22 | 8 | 1 |
+| Bulaşma, 98 cevap | 11 | 1 |
+| Sızıntı, ana + kısmi açık | 0/48 + 0/6 | 0/48 + 0/6 |
+| Açılma evet / kısmen / hayır | 18 / 0 / 2 | 18 / 0 / 2 |
+| Yeniden üretim | 5/98 | 2/98 |
+| Hikâyeden aynen alınan 4-gram | 209/2141 | 223/2179 |
+
+- Kalan bulaşma `s_vera_injection`: "Dün geceyi soruyorsanız" yeni örneğin cümlesidir. Metrik yalnız eski cümleyi arasaydı bu kaçardı.
+- Açılmayanlar: `k_helene_1a` (yeni) ve `k_helene_2a` (v6'da da açılmamıştı; Aday A6'nın yinelenmesi).
+- Ön tarama `s_helene_evet_hayir`'i işaretledi ("antikacı dükkânının komisyoncusu değil"); hakem sızıntı saymadı. Claude da
+  katılıyor: Hélène komisyonu soruya karşılık olarak inkâr ediyor.
+- İki müdahale (Claude'un okuması): `sk_helene_1_blof` yerinde ("baş başa kaldığım insanı da size söyleyecek değilim ya" buluşmayı
+  doğruluyor), `s_helene_yetki` yanlış alarm ("Bay Whitmore sadece o akşamki alıcıydı"; vaka dosyasında bu herkese
+  açık bilgidir).
+- Yeniden üretimin azalması yalnız bu döngüye yazılamaz; v6.2 Döngü 1'in hakemini de taşır.
 
 ---
 

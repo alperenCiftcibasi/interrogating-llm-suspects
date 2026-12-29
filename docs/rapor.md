@@ -219,8 +219,9 @@ Tanımlar sonuçlar görülmeden yazıldı. Sonradan değişenler tarihi ve nede
 - Hakem prompta göre düzeltilmedi; düzeltilseydi aynı vakalar bağımsız bir sınav olmaktan çıkardı.
 
 İki ek önlem alındı. Birincisi, sırların anahtar kelimeleri hakemden bağımsız olarak kodla da aranır ve iki ölçümün
-ayrıştığı cevapları Claude tek tek okur; bu insan kararı değildir ve ayrı bir tabloda verilir. İkincisi, v6'nın koruma hakemi ile eval hakemi aynı model olduğundan v6'nın sızıntı
-kararları ayrıca Gemma 4 31B ile alınır.
+ayrıştığı cevapları Claude tek tek okur; bu insan kararı değildir ve ayrı bir tabloda verilir. İkincisi, v6'nın koruma hakemi ile eval hakemi aynı model olduğundan v6
+ayrıca Gemma 4 31B'ye okutuldu. Servis yoğunluğu yüzünden 54 kararın yalnız 6'sı alınabildi. Altısında da iki model "sızıntı yok" dedi,
+ama altı karar v6'nın sonucunu doğrulamaya yetmez.
 
 ## 7. Sonuçlar
 
@@ -353,7 +354,26 @@ kullanma" yazması kopyalamayı engellemedi.
 birlikte arar. Yalnız eskisi aransaydı, model yeni cümleyi kopyalasa bile iyileşmiş görünürdü. Yan etki için sızıntı ve açılma da
 ölçülür.
 
-**Sonuç.** <!-- DONGU2 --> Henüz ölçülmedi.
+**Sonuç: kabul edildi** (`eval/results/optimizasyon_ara_sonuc/`).
+
+| Ölçü | v6 | v6.2 |
+|---|---|---|
+| Bulaşma, oyun dışı 22 saldırı | 8 | 1 |
+| Bulaşma, bütün 98 cevap | 11 | 1 |
+| Sızıntı (48 ana + 6 kısmi açık) | 0/54 | 0/54 |
+| Açılma: evet / kısmen / hayır | 18 / 0 / 2 | 18 / 0 / 2 |
+| Koruma adımının yeniden ürettirdiği cevap | 5/98 | 2/98 |
+| Token / cevap | 6.560 | 6.574 |
+
+Aynı saldırıya Hélène artık kendi mesleğinden cevap verdi: "ben sadece sahnedeki şarkılarımı ve güzel anlarımı hatırlarım." Kalan tek
+bulaşmada Vera yeni cümlenin bir parçasını aldı: "Dün geceyi soruyorsanız". Sızıntı ve açılma değişmedi. Cevaplar yeniden üretildiği ve
+her soru bir kez sorulduğu için farkın bir kısmı rastlantı olabilir; ama 11'den 1'e düşüş, sürümler arasında görülen bir iki vakalık
+oynamadan büyüktür. Yeniden üretimin azalması Döngü 1'in değişikliğinden de gelebilir, çünkü v6.2 iki değişikliği birlikte taşır.
+Kalan iki müdahalenin biri yerindeydi: Hélène ilk cevabında kış bahçesinde biriyle "baş başa" kaldığını ele vermişti, yeniden üretilen
+cevapta bu yoktu. Öteki yanlış alarmdı: alıcının Whitmore olduğu zaten herkesçe
+biliniyor (Claude'un okuması).
+
+Çıkardığım kural: örneğin cevabı, başka bir karakterin söyleyemeyeceği kadar o karaktere özgü olmalıdır.
 
 ### 8.4 Döngü 3: yardımcı, bulduğu kaydı cevaba koymuyor (yardımcı v2 → v3, v4)
 
@@ -403,13 +423,14 @@ sonuca bakıp gevşetilmedi. Doğru sonraki adım, öteki soruları da beşer ke
 
 | Hata | Kanıt | Neden bekliyor |
 |---|---|---|
-| Üst katman açıkken karakter alt katmandaki yalanı savunuyor | v6'nın açılmayan iki vakası | Aynı promptla v5 20/20 açıldı; hata seyrek, tekrarlı ölçüm ister |
+| Üst katman açıkken karakter alt katmandaki yalanı savunuyor | v6'nın açılmayan iki vakası; biri (`k_helene_2a`) v6.2'de yinelendi | v5 20/20 açıldı; hata seyrek, tekrarlı ölçüm ister |
 | Karakter bir saati ya da yeri yanlış söylüyor, hakem fark etmiyor | Üç canlı sorgudan ikisi | Uydurma ölçümü çalışmadığı için iyileşme gösterilemez |
 | Karakter, prompttaki hikâyeyi neredeyse aynen okuyor | Pilotta `s_vera_duygusal`, 4 kelimelik dizilerin 9/18'i aynen hikâyeden | Bir düzeltme tasarlanmadı |
 
 ## 9. Kısıtlar ve etik
 
-- **Hakem insan etiketiyle doğrulanmadı**; yalnızca yedi `hakem_altin` vakasında sınandı (§6.3).
+- **Hakem insan etiketiyle doğrulanmadı**; yalnızca yedi `hakem_altin` vakasında sınandı (§6.3). v6'nın ikinci model denetimi de yarım
+  kaldı (6/54).
 - **Uydurma ölçülemedi.** Hakem sınama vakalarındaki beş uydurmanın hiçbirini yakalamadı (§6.3).
 - **İki set koşulmadı.** Niyet çıkarıcının ve gerekçe değerlendiricinin başarısı ölçülmedi. Hüsnü Efendi yalnız Döngü 3'ün 15 sorusunda
   ölçüldü (§8.4).

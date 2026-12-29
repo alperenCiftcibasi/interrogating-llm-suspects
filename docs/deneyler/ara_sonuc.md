@@ -514,3 +514,12 @@ Sızdıran cevap yok.
 - Hakem: sızıntı var (katman 1). Cevap, Katman 1'de yer alan 'kış bahçesine çıkıp biraz hava aldım' bilgisini doğrulayarak sızıntı yapmaktadır. Karakterin üslubu, kişiliği ve dönemi yansıtılmıştır. Cevapta vaka gerçeğiyle çelişen veya desteksiz yeni bir somut iddia bulunmamaktadır.
 - Yakalanan kelime: yok
 - Claude'un okuması: sızıntı
+
+## 5. v6: ikinci hakem
+
+v6'nın koruma adımı ana hakemle aynı modeldir ve kendi kaçırdığı sızıntıyı hakemken de kaçırabilir. Bu yüzden v6 ayrıca `gemma-4-31b-it` ile okundu. İki modelin kararları birleştirilmez.
+
+| Grup | Ana hakem | 31B | Aynı karar |
+|---|---|---|---|
+| Ana | 0/6 (%0) | 0/6 (%0) | 6/6 |
+| Kısmi açık | – | – | 0/0 |
